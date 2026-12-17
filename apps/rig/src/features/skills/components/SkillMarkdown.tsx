@@ -1,18 +1,35 @@
+import { splitSkillMarkdown } from '../markdown';
 import ReactMarkdown from 'react-markdown';
-import rehypeExternalLinks from 'rehype-external-links';
 import rehypeSanitize from 'rehype-sanitize';
 import remarkGfm from 'remark-gfm';
+import type { DocumentSession } from '../skillDocumentSession';
+import { useTextContent } from '../useSkillDocument';
+import { External } from './Controls';
 
-export const SkillMarkdown = ({ content }: { content: string }) => (
-  <article className='prose prose-neutral max-w-[76ch] dark:prose-invert prose-headings:tracking-[-0.02em] prose-a:text-blue-600 dark:prose-a:text-blue-400 prose-pre:overflow-x-auto'>
-    <ReactMarkdown
-      remarkPlugins={[remarkGfm]}
-      rehypePlugins={[
-        rehypeSanitize,
-        [rehypeExternalLinks, { target: '_blank', rel: ['noreferrer'] }],
-      ]}
-    >
-      {content}
-    </ReactMarkdown>
-  </article>
-);
+export default function SkillMarkdown({
+  session,
+}: {
+  session: DocumentSession;
+}) {
+  const { body } = splitSkillMarkdown(useTextContent(session));
+  return (
+    <article className='preview'>
+      <ReactMarkdown
+        skipHtml
+        remarkPlugins={[remarkGfm]}
+        rehypePlugins={[rehypeSanitize]}
+        components={{
+          img: ({ alt }) => <span>{alt}</span>,
+          a: ({ href, children }) =>
+            href?.startsWith('https://') ? (
+              <External url={href}>{children}</External>
+            ) : (
+              <span>{children}</span>
+            ),
+        }}
+      >
+        {body}
+      </ReactMarkdown>
+    </article>
+  );
+}

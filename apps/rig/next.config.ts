@@ -5,7 +5,7 @@ const internalHost = process.env.TAURI_DEV_HOST || 'localhost';
 
 const nextConfig: NextConfig = {
   reactCompiler: true,
-  /* config options here */
+  devIndicators: false,
   output: 'export',
   images: {
     unoptimized: true,

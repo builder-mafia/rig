@@ -22,10 +22,20 @@
     "windows": [
       {
         "title": "Rig",
-        "width": 1600,
-        "height": 1000,
+        "width": 1240,
+        "height": 844,
         "resizable": true,
-        "fullscreen": false
+        "fullscreen": false,
+        "minWidth": 940,
+        "minHeight": 600,
+        "titleBarStyle": "Overlay",
+        "hiddenTitle": true,
+        "theme": "Dark",
+        "backgroundColor": "#19212b",
+        "trafficLightPosition": {
+          "x": 25,
+          "y": 22
+        }
       }
     ],
     "security": {

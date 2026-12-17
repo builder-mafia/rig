@@ -1,270 +1,287 @@
-import type { Message } from '@/lib/translations';
-import { useI18n } from '@/lib/preferences';
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-  Badge,
-  cn,
-  toast,
-} from '@allin/ui';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Effect } from 'effect';
-import { Clock3, LoaderCircle, RotateCcw } from 'lucide-react';
-import { useState } from 'react';
-import {
-  listSkillVersions,
-  ManageSkillVersionError,
-  readSkillVersion,
-  restoreSkillVersion,
-} from '../api';
-import type { Skill, SkillHistoryError } from '../types';
-import { getSkillIdentity } from '../useRemoveSkill';
-import { SkillDiff } from './SkillDiff';
+import * as Menu from '@radix-ui/react-dropdown-menu';
+import * as Dialog from '@radix-ui/react-dialog';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { lazy, Suspense, useContext, useState } from 'react';
+import { Language, useText } from '@/lib/translations';
+import { api, versionsKey, versionKey, type Version } from '../api';
+import type { DocumentSession } from '../skillDocumentSession';
+import { useTextContent } from '../useSkillDocument';
+import { Icon, Message, notify } from './Controls';
 
-export const SkillHistoryPanel = ({ skill }: { skill: Skill }) => {
-  const { t, locale } = useI18n();
+const Diff = lazy(() => import('./SkillDiff'));
+export type Action = { kind: 'delete' | 'restore'; version: Version };
+type Props = {
+  session: DocumentSession;
+  selected?: Version;
+  select: (v?: Version) => void;
+  confirm: (action: Action) => void;
+};
 
-  const queryClient = useQueryClient();
-  const identity = getSkillIdentity(skill);
-  const versionLabel = (action: string) => {
-    const labels: Record<string, Message> = {
-      beforeUpdate: 'Before update',
-      updated: 'After update',
-      beforeRestore: 'Before restore',
-      restored: 'Restored previous version',
-    };
-    return t(labels[action] ?? 'Saved version');
+function dates(locale: string) {
+  const day = new Intl.DateTimeFormat(locale, {
+    month: 'short',
+    day: 'numeric',
+  });
+  const long = new Intl.DateTimeFormat(locale, {
+    year: 'numeric',
+    month: 'short',
+    day: 'numeric',
+  });
+  const time = new Intl.DateTimeFormat(locale, {
+    hour: 'numeric',
+    minute: '2-digit',
+    hour12: true,
+  });
+  const year = new Date().getFullYear();
+  return {
+    day: (date: Date) =>
+      date.getFullYear() === year ? day.format(date) : long.format(date),
+    time: (date: Date) => time.format(date),
   };
-  const [requestedVersionId, setRequestedVersionId] = useState<string | null>(
-    null,
-  );
-  const [restoreVersionId, setRestoreVersionId] = useState<string | null>(null);
-  const versionsQuery = useQuery({
-    queryKey: ['skill-versions', identity],
-    queryFn: () => Effect.runPromise(listSkillVersions(skill)),
-  });
-  const versions = versionsQuery.data ?? [];
-  const defaultVersion =
-    versions.find(version => version.action.startsWith('before')) ??
-    versions.at(0) ??
-    null;
-  const selectedVersionId = versions.some(
-    version => version.id === requestedVersionId,
-  )
-    ? requestedVersionId
-    : (defaultVersion?.id ?? null);
-  const selectedVersion = versions.find(
-    version => version.id === selectedVersionId,
-  );
-  const detailQuery = useQuery({
-    queryKey: ['skill-version', identity, selectedVersionId],
-    queryFn: () =>
-      Effect.runPromise(readSkillVersion(skill, selectedVersionId ?? '')),
-    enabled: selectedVersionId != null,
-  });
-  const restoreMutation = useMutation({
-    mutationFn: (versionId: string) =>
-      Effect.runPromise(restoreSkillVersion(skill, versionId)),
-    onSuccess: () => {
-      setRestoreVersionId(null);
-      void Promise.all([
-        queryClient.invalidateQueries({ queryKey: ['skills'] }),
-        queryClient.invalidateQueries({ queryKey: ['skill-updates'] }),
-        queryClient.invalidateQueries({
-          queryKey: ['skill-versions', identity],
-        }),
-      ]);
-      toast.success(t('Previous version restored'), {
-        description: t(
-          'Rig saved the version you replaced as a recovery point.',
-        ),
-      });
+}
+export function SkillHistoryPanel({
+  session,
+  selected,
+  select,
+  confirm,
+}: Props) {
+  const t = useText();
+  const format = dates(useContext(Language));
+  const query = useQuery({
+    queryKey: versionsKey(session.name),
+    queryFn: async () => {
+      if (session.pending) await session.flush();
+      return api.history(session.name);
     },
-    onError: error =>
-      toast.error(t('Could not restore this version'), {
-        description: getHistoryErrorMessage(error),
-      }),
   });
-
-  if (versionsQuery.isLoading) {
-    return (
-      <div className='flex items-center gap-2 py-8 text-sm text-muted-foreground'>
-        <LoaderCircle size={16} className='animate-spin' />
-        {t('Loading version history…')}
-      </div>
-    );
-  }
-
-  if (versionsQuery.error) {
-    return (
-      <p className='rounded-xl border border-destructive/20 bg-destructive/5 p-4 text-sm text-destructive'>
-        {getHistoryErrorMessage(versionsQuery.error)}
-      </p>
-    );
-  }
-
-  if (versions.length === 0) {
-    return (
-      <div className='rounded-2xl border border-dashed px-6 py-10 text-center'>
-        <Clock3 className='mx-auto text-muted-foreground' size={22} />
-        <h2 className='mt-3 text-sm font-semibold'>
-          {t('No Rig versions yet')}
-        </h2>
-        <p className='mx-auto mt-1 max-w-md text-sm leading-6 text-muted-foreground'>
-          {t(
-            'Rig records a recoverable version before and after it updates or restores this skill. External file changes are not silently tracked.',
-          )}
-        </p>
-      </div>
-    );
-  }
-
-  const isCurrent = detailQuery.data?.content === skill.content;
-
+  const versions = query.data;
   return (
-    <>
-      <div className='grid min-h-[420px] gap-5 lg:grid-cols-[220px_minmax(0,1fr)]'>
-        <aside>
-          <div className='mb-2 flex items-center justify-between gap-3'>
-            <h2 className='text-sm font-semibold'>{t('Rig versions')}</h2>
-            <span className='text-xs text-muted-foreground'>
-              {t('Local only')}
-            </span>
-          </div>
-          <div className='overflow-hidden rounded-xl border bg-card'>
-            {versions.map(version => (
-              <button
-                key={version.id}
-                type='button'
-                onClick={() => setRequestedVersionId(version.id)}
-                className={cn(
-                  'rig-pressable block w-full border-b px-3 py-3 text-left last:border-b-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring',
-                  selectedVersionId === version.id
-                    ? 'bg-muted text-foreground'
-                    : 'hover:bg-muted/60',
+    <aside className='history'>
+      <h2 data-tauri-drag-region=''>
+        {t('변경 기록', 'History')}
+        <Icon name='history-stripe' size={49} />
+        <Icon name='screw' size={8} />
+      </h2>
+      {query.isError ? (
+        <Message retry={query.refetch}>
+          {t('기록을 불러오지 못했어요.', 'Could not load history.')}
+        </Message>
+      ) : !versions?.length ? (
+        <Message>
+          {query.isPending
+            ? '…'
+            : t('아직 변경 기록이 없어요.', 'No changes yet.')}
+        </Message>
+      ) : (
+        <div className='versions'>
+          {versions.map((version, index) => {
+            const date = new Date(version.createdAt);
+            const label = format.day(date);
+            return (
+              <div key={version.id}>
+                {(!index ||
+                  label !==
+                    format.day(new Date(versions[index - 1].createdAt))) && (
+                  <h3>{label}</h3>
                 )}
-              >
-                <span className='flex items-center justify-between gap-2'>
-                  <span className='truncate text-xs font-medium'>
-                    {versionLabel(version.action)}
-                  </span>
-                  {version.action === 'restored' ? (
-                    <Badge variant='outline' className='px-1.5 text-[9px]'>
-                      {t('Restored')}
-                    </Badge>
-                  ) : null}
-                </span>
-                <span className='mt-1 block text-[11px] text-muted-foreground'>
-                  {formatVersionTime(version.createdAt, locale)}
-                </span>
-              </button>
-            ))}
-          </div>
-        </aside>
+                <div className='version-row'>
+                  <button
+                    className='cap version'
+                    aria-current={version.id === selected?.id}
+                    onClick={() => select(version)}
+                  >
+                    <span>{format.time(date)}</span>
+                  </button>
+                  <Menu.Root>
+                    <Menu.Trigger
+                      className='cap dots'
+                      aria-label={t('버전 더보기', 'Version actions')}
+                    >
+                      <Icon name='more' size={18} />
+                    </Menu.Trigger>
+                    <Menu.Portal>
+                      <Menu.Content className='menu' align='end' sideOffset={6}>
+                        <Menu.Item
+                          onSelect={() => confirm({ kind: 'restore', version })}
+                        >
+                          {t('이 버전으로 복원', 'Restore this version')}
+                        </Menu.Item>
+                        <Menu.Item
+                          className='danger'
+                          onSelect={() => confirm({ kind: 'delete', version })}
+                        >
+                          {t('이 버전 삭제', 'Delete version')}
+                        </Menu.Item>
+                      </Menu.Content>
+                    </Menu.Portal>
+                  </Menu.Root>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+      <div className='vent' />
+    </aside>
+  );
+}
 
-        <div className='min-w-0'>
-          <div className='mb-3 flex min-h-8 items-center justify-between gap-4'>
-            <div className='min-w-0'>
-              <h2 className='truncate text-sm font-semibold'>
-                {selectedVersion
-                  ? versionLabel(selectedVersion.action)
-                  : t('Saved version')}{' '}
-                → {t('Current')}
-              </h2>
-              <p className='mt-0.5 text-xs text-muted-foreground'>
-                {t('Stacked diff · lines wrap to fit this window')}
-              </p>
-            </div>
-            <button
-              type='button'
-              disabled={detailQuery.isLoading || isCurrent}
-              onClick={() => setRestoreVersionId(selectedVersionId)}
-              className='rig-pressable inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg border bg-background px-2.5 text-xs font-medium shadow-xs hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-40'
-            >
-              <RotateCcw size={13} />
-              {isCurrent ? t('Current') : t('Restore')}
+export function ConfirmVersion({
+  session,
+  action,
+  close,
+  select,
+}: Pick<Props, 'session' | 'select'> & { action: Action; close: () => void }) {
+  const t = useText();
+  const format = dates(useContext(Language));
+  const [busy, setBusy] = useState(false);
+  const client = useQueryClient();
+  const { name } = session;
+  const { version } = action;
+  const restore = action.kind === 'restore';
+  const date = new Date(version.createdAt);
+  const perform = async () => {
+    setBusy(true);
+    try {
+      if (restore) {
+        await session.restore(version.id);
+        notify(t('스킬을 복원했어요.', 'Skill restored.'));
+        select();
+      } else {
+        await api.delete(name, version.id);
+        client.setQueryData<Version[]>(versionsKey(name), old =>
+          old?.filter(v => v.id !== version.id),
+        );
+        select();
+        client.removeQueries({ queryKey: versionKey(name, version.id) });
+        notify(t('변경 기록을 삭제했어요.', 'Version deleted.'));
+      }
+    } catch {
+      notify(
+        restore
+          ? t(
+              '복원하지 못했어요. 파일을 확인해 주세요.',
+              'Could not restore. Check the file.',
+            )
+          : t('삭제하지 못했어요.', 'Could not delete the version.'),
+        false,
+      );
+      if (session.getStatus() === 'conflict') select();
+    } finally {
+      close();
+    }
+  };
+  return (
+    <Dialog.Root
+      open
+      onOpenChange={open => {
+        if (!open && !busy) close();
+      }}
+    >
+      <Dialog.Portal>
+        <Dialog.Overlay className='veil' />
+        <Dialog.Content className={'dialog ' + action.kind} aria-busy={busy}>
+          <Dialog.Title>
+            {restore
+              ? t('이 버전으로 복원할까요?', 'Restore this version?')
+              : t('이 버전을 삭제할까요?', 'Delete this version?')}
+          </Dialog.Title>
+          <Dialog.Description>
+            {restore
+              ? t('', 'Revert to the version saved on ')
+              : t('', 'Delete the version saved on ')}
+            <strong>
+              {format.day(date)} {format.time(date)}
+            </strong>
+            {restore
+              ? t('에 저장한 내용으로 되돌려요.', '.')
+              : t('에 저장한 내용을 삭제해요.', '.')}
+            <br />
+            {restore
+              ? t(
+                  '지금 내용도 변경 기록에서 다시 복원할 수 있어요.',
+                  'You can restore the current version from History.',
+                )
+              : t('삭제하면 되돌릴 수 없어요.', 'This cannot be undone.')}
+          </Dialog.Description>
+          <div className='buttons'>
+            <Dialog.Close disabled={busy}>{t('취소', 'Cancel')}</Dialog.Close>
+            <button disabled={busy} onClick={perform}>
+              {busy
+                ? '…'
+                : restore
+                  ? t('복원', 'Restore')
+                  : t('삭제', 'Delete')}
             </button>
           </div>
+        </Dialog.Content>
+      </Dialog.Portal>
+    </Dialog.Root>
+  );
+}
 
-          {detailQuery.isLoading ? (
-            <div className='flex items-center gap-2 rounded-xl border p-5 text-sm text-muted-foreground'>
-              <LoaderCircle size={16} className='animate-spin' />
-              {t('Preparing diff…')}
-            </div>
-          ) : detailQuery.error ? (
-            <p className='rounded-xl border border-destructive/20 bg-destructive/5 p-4 text-sm text-destructive'>
-              {getHistoryErrorMessage(detailQuery.error)}
-            </p>
-          ) : detailQuery.data ? (
-            <SkillDiff
-              before={detailQuery.data.content}
-              after={skill.content}
-            />
-          ) : null}
+export function Comparison({
+  session,
+  selected,
+  confirm,
+}: Pick<Props, 'session' | 'confirm'> & { selected: Version }) {
+  const t = useText();
+  const [split, setSplit] = useState(true);
+  const after = useTextContent(session);
+  const query = useQuery({
+    queryKey: versionKey(session.name, selected.id),
+    queryFn: () => api.version(session.name, selected.id),
+    gcTime: 60_000,
+  });
+  return (
+    <>
+      <div className='compare-bar'>
+        <div className='toggle'>
+          {[true, false].map(side => {
+            const label = side
+              ? t('나란히 보기', 'Split')
+              : t('위아래로 보기', 'Stacked');
+            return (
+              <button
+                key={label}
+                title={label}
+                aria-label={label}
+                aria-pressed={split === side}
+                onClick={() => setSplit(side)}
+              >
+                <span className={side ? 'halves' : 'stack'} aria-hidden>
+                  <i>−</i>
+                  <i>+</i>
+                </span>
+              </button>
+            );
+          })}
         </div>
+        <span className='readonly'>
+          <Icon name='lock' size={12} />
+          {t('읽기 전용', 'Read-only')}
+        </span>
+        <button
+          className='outline'
+          disabled={query.data == null || query.data === after}
+          onClick={() => confirm({ version: selected, kind: 'restore' })}
+        >
+          {t('이 버전으로 복원', 'Restore version')}
+        </button>
       </div>
-
-      <AlertDialog
-        open={restoreVersionId != null}
-        onOpenChange={open => {
-          if (!open && !restoreMutation.isPending) setRestoreVersionId(null);
-        }}
-      >
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>{t('Restore this version?')}</AlertDialogTitle>
-            <AlertDialogDescription>
-              {t(
-                'Rig will save your current files as a recovery version, then replace this skill with the selected snapshot. You can undo this restore from History.',
-              )}
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel disabled={restoreMutation.isPending}>
-              {t('Cancel')}
-            </AlertDialogCancel>
-            <AlertDialogAction
-              disabled={restoreMutation.isPending}
-              onClick={event => {
-                event.preventDefault();
-                if (restoreVersionId) restoreMutation.mutate(restoreVersionId);
-              }}
-            >
-              {restoreMutation.isPending ? (
-                <LoaderCircle className='animate-spin' />
-              ) : (
-                <RotateCcw />
-              )}
-              {t('Restore version')}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      {query.isError ? (
+        <Message retry={query.refetch}>
+          {t('이 버전을 열지 못했어요.', 'Could not load this version.')}
+        </Message>
+      ) : query.data == null ? (
+        <Message>…</Message>
+      ) : query.data === after ? (
+        <Message>{t('지금 내용과 같아요.', 'No differences.')}</Message>
+      ) : (
+        <Suspense fallback={<Message>…</Message>}>
+          <Diff before={query.data} after={after} split={split} />
+        </Suspense>
+      )}
     </>
   );
-};
-
-const formatVersionTime = (value: string, locale: string) => {
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return value;
-  return new Intl.DateTimeFormat(locale, {
-    dateStyle: 'medium',
-    timeStyle: 'short',
-  }).format(date);
-};
-
-export const getHistoryErrorMessage = (error: unknown) => {
-  if (
-    error instanceof ManageSkillVersionError &&
-    error.kind === 'SkillHistoryError'
-  ) {
-    return (error.cause as SkillHistoryError).message;
-  }
-  return error instanceof Error ? error.message : String(error);
-};
+}
