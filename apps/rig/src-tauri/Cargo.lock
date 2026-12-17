@@ -4,7 +4,7 @@ version = 3
 
 [[package]]
 name = "Rig"
-version = "26.1108.1"
+version = "26.1218.1"
 dependencies = [
  "chrono",
  "dirs",
