@@ -18,13 +18,18 @@ function SaveStatus({
   const status = useStatus(session);
   if (status === 'saveError')
     return (
-      <button className='warning' onClick={() => void session.flush()}>
+      <button
+        type='button'
+        className='warning'
+        onClick={() => void session.flush()}
+      >
         {t('저장 실패 · 다시 시도', 'Save failed · Retry')}
       </button>
     );
   if (status === 'conflict')
     return (
       <button
+        type='button'
         className='warning'
         onClick={() => {
           if (
@@ -42,7 +47,7 @@ function SaveStatus({
       </button>
     );
   return (
-    <span className='status' role='status'>
+    <output className='status'>
       {
         {
           clean: t('자동 저장됨', 'Saved'),
@@ -54,7 +59,7 @@ function SaveStatus({
           loadError: t('열지 못했어요', 'Could not open'),
         }[status]
       }
-    </span>
+    </output>
   );
 }
 
@@ -131,7 +136,11 @@ function Actions({
           <KeyButton icon='more' label={t('더보기', 'More')} />
         </Menu.Trigger>
         <Menu.Portal>
-          <Menu.Content className='menu' sideOffset={8} align='end'>
+          <Menu.Content
+            className='menu document-menu'
+            sideOffset={8}
+            align='end'
+          >
             <Menu.Item
               onSelect={() =>
                 void copy(
@@ -144,12 +153,11 @@ function Actions({
               {t('마크다운 복사', 'Copy Markdown')}
             </Menu.Item>
             <Menu.Item
-              onSelect={() =>
-                void copy(
-                  session.path!,
-                  t('파일 경로를 복사했어요.', 'Copied path.'),
-                )
-              }
+              onSelect={() => {
+                const path = session.path;
+                if (path)
+                  void copy(path, t('파일 경로를 복사했어요.', 'Copied path.'));
+              }}
             >
               <Icon name='link' size={16} />
               {t('파일 경로 복사', 'Copy file path')}
@@ -161,12 +169,21 @@ function Actions({
             </Menu.Item>
             <Menu.Sub open={apps} onOpenChange={setApps}>
               <Menu.SubTrigger>
-                <Icon name='copy' size={16} />
+                <Icon name='external' size={16} />
                 {t('다른 앱에서 열기…', 'Open with…')}
-                <span>›</span>
+                <span className='menu-chevron' aria-hidden='true'>
+                  ‹
+                </span>
               </Menu.SubTrigger>
               <Menu.Portal>
-                <Menu.SubContent className='menu' sideOffset={4}>
+                {/* Radix positions from the inset trigger. Clear the 8px inset
+                    plus an 8px gap, and align the first editor with its trigger. */}
+                <Menu.SubContent
+                  className='menu editor-menu'
+                  sideOffset={16}
+                  alignOffset={-8}
+                  collisionPadding={8}
+                >
                   {editors.data
                     ?.filter(id => id in names)
                     .map(id => (

@@ -150,25 +150,38 @@
   z-index: 10;
 }
 .menu {
-  padding: 6px;
-  min-width: 178px;
+  padding: 7px;
+  min-width: 176px;
+}
+.document-menu {
+  min-width: 216px;
 }
 .menu [role="menuitem"] {
-  padding: 8px 12px;
+  padding: 8px;
   outline: none;
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   border-radius: 4px;
   cursor: pointer;
-  font-size: 13px;
+  font-size: 14px;
+  line-height: 20px;
+  white-space: nowrap;
 }
-.menu [role="menuitem"] span:last-child {
+.menu-chevron {
   margin-left: auto;
+  width: 16px;
+  text-align: center;
+  font-size: 18px;
+  color: var(--muted);
+}
+body:has(.history):not(:has(.editor-menu)) .menu-chevron,
+body:has(.editor-menu[data-side="right"]) .menu-chevron {
+  transform: scaleX(-1);
 }
 .menu [role="separator"] {
   border-bottom: 1px solid var(--line);
-  margin: 4px;
+  margin: 4px 8px;
 }
 .menu [data-highlighted],
 .menu [data-state="open"] {

@@ -340,6 +340,7 @@ main:has(+ .history) {
   z-index: 1;
 }
 .toolbar > span,
+.toolbar > output,
 .toolbar > h1 {
   pointer-events: none;
 }
