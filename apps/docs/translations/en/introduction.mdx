@@ -1,42 +1,31 @@
 # Rig Documentation
 
-Rig is a local desktop workspace for the `SKILL.md` files used by Claude Code,
-Codex, OpenCode, and your projects.
+Rig is a Mac app for finding and editing AI skills. Save the directions you keep repeating in a skill so your agent can refer to them whenever it uses that skill.
 
-Browse global and project skills by folder, edit and copy instructions, hide
-skills from your Rig view, and share them with an installation prompt.
+[Download Rig for Mac](/#install)
 
-## What Rig Reads
+## Install your first skill
 
-Rig focuses on agent skills stored as `SKILL.md` files. A valid skill should include YAML frontmatter with a `name` and `description`, followed by non-empty markdown content.
+1. Open **Explore skills** at the bottom of the sidebar.
+2. Search for a task and select a skill.
+3. Review the source, instructions, and included files. Choose **Install on Mac** if you trust the skill.
 
-```md
----
-name: example-skill
-description: Use this skill when you need a concrete example.
----
+Already have skills in your [skills folder](/docs/skill-roots)? Select one in the sidebar to open it.
 
-Skill instructions live here.
-```
+## Make the instructions yours
 
-## Features
+Select a skill to edit its `SKILL.md` file. If your meeting notes are always too long, try a concrete rule like this.
 
-- **Folder navigation**: Expand global roots, projects, and nested folders
-- **Multiple providers**: Browse skills from Claude Code, Codex, OpenCode, and project folders together
-- **Edit skills**: Select a skill to edit the complete `SKILL.md`, including frontmatter. Changes save automatically after typing pauses; Command/Ctrl+S saves immediately. A notification appears at the top center after saving. If another app changes the file, Rig keeps your draft and asks you to reload before saving.
-- **Open in an editor**: Header icons open the skill in installed Cursor, VSCode, WebStorm, or Zed applications; Finder reveals the file. History and file details are available in the more menu.
-- **Simple sharing**: Click **Share** in the header or context menu to copy an AI-ready installation prompt immediately, with a confirmation toast.
-- **Copy instructions**: Use the header’s more menu to copy the markdown body
-- **Copy skills between folders**: Right-click one or more selected skills and choose **Copy**. Detected projects appear first and copy into `.agents/skills`; choose **Custom** below to select any destination folder. Review the skill and destination in the confirmation step, then choose **Copy**. Rig copies the full skill folder, preserves the original, gives duplicates a `-copy` suffix, and shows completion in a toast.
-- **Hide from Rig**: Hide skills locally without moving or disabling their files
-- **Delete folder skills**: Right-click a folder and choose **Delete all skills…** to review all detected skills, including nested and hidden skills regardless of the search filter. Confirm with the red outline **Delete** button or Enter; Cancel or Escape dismisses the dialog. The selected folder stays in place. For a skill directly in a project or selected folder, only `SKILL.md` is deleted and other files are kept.
-- **Language and appearance**: Open Settings to choose English, Korean, or the system language, and a light, dark, or system theme. Your choices persist across restarts; skill names and instructions remain unchanged.
-- **Rig version history**: Compare and restore existing snapshots and recovery versions created during restores
+> Start with the decisions in three sentences or fewer. List the owner and deadline for each action. Mark missing details as “TBD.”
 
-## Runs Locally
+Rig saves half a second after you stop typing or every two seconds while you keep typing. Select the book icon for a formatted **Preview** of the Markdown.
 
-Browsing, reading, organizing, and restoring skills all happen on your Mac. Skill files are never uploaded to a Rig server. You choose whether to share an install prompt with another service.
+## Compare and restore versions
 
-## Quick Links
+Open **History** in the upper right and select a timestamp. Compare the versions side by side or in a single column. Both views are read-only.
 
-- [Skill Roots](/docs/skill-roots) - Understand provider folders and added projects
+Choose **Restore this version** to go back. Rig saves your current instructions first, so you can restore them later.
+
+## Share a skill
+
+Select **Copy install prompt** to give a teammate a message they can send to their agent. To share just the Markdown, open **More** and choose **Copy Markdown**. Both options share only the contents of `SKILL.md`. Scripts and reference files stay on your Mac.

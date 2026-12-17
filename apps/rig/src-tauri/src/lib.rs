@@ -1,8 +1,14 @@
-use std::sync::Mutex;
+use std::sync::{
+    atomic::{AtomicBool, Ordering},
+    Mutex,
+};
+
 use tauri::{Emitter, Manager, RunEvent, WindowEvent};
-mod configs;
 mod skills;
 mod update;
+
+#[derive(Default)]
+struct EditorReady(AtomicBool);
 
 const OPEN_APP_UPDATE_EVENT: &str = "open-app-update";
 const CHECK_FOR_UPDATES_MENU_ID: &str = "check-for-updates";
@@ -62,30 +68,35 @@ fn setup_macos_menu(app: &tauri::AppHandle, korean: bool) -> tauri::Result<()> {
 }
 
 #[tauri::command]
-async fn set_app_language(app: tauri::AppHandle, locale: String) -> Result<(), String> {
+async fn editor_ready(app: tauri::AppHandle, locale: String) -> Result<(), String> {
     if locale != "en" && locale != "ko" {
         return Err("Unsupported language".into());
     }
     #[cfg(target_os = "macos")]
     setup_macos_menu(&app, locale == "ko").map_err(|error| error.to_string())?;
-    #[cfg(not(target_os = "macos"))]
-    let _ = app;
+    app.state::<EditorReady>().0.store(true, Ordering::Release);
     Ok(())
+}
+
+#[tauri::command]
+fn finish_quit(app: tauri::AppHandle, quit: bool) {
+    if quit {
+        app.exit(0);
+    } else if let Some(window) = app.get_webview_window("main") {
+        let _ = window.show();
+        let _ = window.set_focus();
+    }
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    // load environment variables from .env file
-    dotenvy::dotenv().ok();
-
     let mut builder = tauri::Builder::default()
+        .manage(EditorReady::default())
         .on_menu_event(|app, event| {
             if event.id() == CHECK_FOR_UPDATES_MENU_ID {
                 let _ = app.emit(OPEN_APP_UPDATE_EVENT, ());
             }
         })
-        .plugin(tauri_plugin_dialog::init())
-        .plugin(tauri_plugin_keyring::init())
         .plugin(
             tauri_plugin_log::Builder::default()
                 .level(log::LevelFilter::Info)
@@ -104,6 +115,8 @@ pub fn run() {
             app.handle()
                 .plugin(tauri_plugin_updater::Builder::new().build())
                 .map_err(|e| e.to_string())?;
+            app.manage(skills::Library::global()?);
+            app.manage(skills::catalog::Catalog::new()?);
             app.manage(update::state::PendingUpdate(Mutex::new(None)));
 
             #[cfg(target_os = "macos")]
@@ -112,39 +125,36 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
-            set_app_language,
-            configs::list_config_plugins,
-            configs::install_config_plugin,
-            configs::remove_config_plugin,
-            configs::preview_config_plugin,
-            configs::import_config_plugin,
-            configs::read_config_file,
-            configs::save_config_file,
+            editor_ready,
+            finish_quit,
             update::commands::fetch_update,
             update::commands::install_update,
-            skills::commands::copy_skill,
-            skills::transfer::copy_skill_to_folder,
-            skills::editor::read_skill_document,
-            skills::editor::save_skill_document,
-            skills::editor::list_skill_editors,
-            skills::editor::open_skill_in_editor,
-            skills::commands::import_skill_root,
-            skills::commands::check_skill_updates,
-            skills::commands::update_skill,
+            skills::commands::list_skills,
+            skills::commands::read_skill_document,
+            skills::commands::save_skill_document,
             skills::commands::list_skill_versions,
             skills::commands::read_skill_version,
             skills::commands::restore_skill_version,
-            skills::commands::list_archived_skills,
-            skills::commands::list_skill_roots,
-            skills::commands::list_skills,
-            skills::commands::remove_skill,
-            skills::commands::remove_skill_root,
-            skills::commands::restore_skill,
+            skills::commands::delete_skill_version,
+            skills::editor::list_skill_editors,
+            skills::editor::open_skill_in_editor,
+            skills::catalog::search_store,
+            skills::catalog::preview_store_skill,
+            skills::catalog::install_store_skill,
+            skills::catalog::open_external_link,
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application");
 
     app.run(|app_handle, event| match event {
+        // A user-initiated quit has no exit code. The editor replies with
+        // finish_quit only after every pending write has been acknowledged.
+        RunEvent::ExitRequested {
+            code: None, api, ..
+        } if app_handle.state::<EditorReady>().0.load(Ordering::Acquire) => {
+            api.prevent_exit();
+            let _ = app_handle.emit("prepare-quit", ());
+        }
         RunEvent::WindowEvent {
             label,
             event: WindowEvent::CloseRequested { api, .. },

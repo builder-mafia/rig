@@ -1,33 +1,36 @@
 'use client';
 
-import { Toaster } from '@allin/ui';
-import { AppUpdateDialog } from '@/features/update/components/AppUpdateDialog';
-import { QueryProvider } from '@/lib/QueryProvider';
-import { PreferencesProvider, usePreferences } from '@/lib/preferences';
-import { Root } from './root';
+import { QueryClientProvider } from '@tanstack/react-query';
+import { useEffect, useState, useSyncExternalStore } from 'react';
+import { Toaster } from 'sonner';
+import { createQueryClient } from '@/lib/queryClient';
+import { getLocale, Language, type Locale } from '@/lib/translations';
+import { Rig } from './root';
 
-const Home = () => {
-  return (
-    <PreferencesProvider>
-      <App />
-    </PreferencesProvider>
+const subscribe = () => () => {};
+export default function Home() {
+  const [client] = useState(createQueryClient);
+  const language = useSyncExternalStore<Locale | undefined>(
+    subscribe,
+    getLocale,
+    () => undefined,
   );
-};
-
-const App = () => {
-  const { resolvedTheme, t } = usePreferences();
+  useEffect(() => {
+    if (language) document.documentElement.lang = language;
+  }, [language]);
   return (
-    <QueryProvider>
-      <Root />
-      <AppUpdateDialog />
-      <Toaster
-        containerAriaLabel={t('Notifications')}
-        richColors
-        duration={3000}
-        theme={resolvedTheme}
-      />
-    </QueryProvider>
+    language && (
+      <Language.Provider value={language}>
+        <QueryClientProvider client={client}>
+          <Rig />
+          <Toaster
+            theme='dark'
+            offset={34}
+            visibleToasts={2}
+            position='bottom-right'
+          />
+        </QueryClientProvider>
+      </Language.Provider>
+    )
   );
-};
-
-export default Home;
+}

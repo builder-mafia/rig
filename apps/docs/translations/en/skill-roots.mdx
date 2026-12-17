@@ -1,60 +1,30 @@
 # Skill Roots
 
-Rig discovers skills by scanning skill roots for files named `SKILL.md`.
+Rig reads skills from `~/.agents/skills` on your Mac. Each skill has its own folder. The sidebar shows the folder name.
 
-## Default Roots
+## Add a skill manually
 
-The `Global` accordion in **All skills** groups these default roots:
+In Finder, choose **Go → Go to Folder** and enter `~/.agents/skills`. Place the skill folder there with `SKILL.md` directly inside it.
 
-| Label | Path |
-| --- | --- |
-| Codex | `~/.agents/skills`, `~/.codex/skills` |
-| OpenCode Global Skills | `~/.config/opencode/skills` |
-| Claude | `~/.claude/skills` |
-| Hermes | `~/.hermes/skills` |
-| Cursor | `~/.cursor/skills` |
-
-Missing default folders are ignored so you can use only the agent tools you have installed.
-
-## Imported Roots
-
-Use **Add project** to scan a local directory recursively, including skills in nested packages and custom folders. Expand folder accordions to browse the results. Rig stores imported roots in the app data directory and checks whether each path still exists when the app opens.
-
-If an imported folder is deleted or moved, Rig removes it from the selector and returns you to **All skills**.
-
-Dependency, build, Git, backup, and legacy archive folders are excluded from the active library.
-
-## Hide Skills
-
-Right-click a skill and choose **Hide from Rig**. This only saves a local Rig preference; files stay where your agents can use them. Open **Hidden** and choose **Show in Rig** to show it again.
-
-To hide a whole folder, right-click its heading and choose **Hide folder from Rig**, or use the eye icon beside it. Its subfolders and any skills added later stay hidden too. In **Hidden**, choose **Show folder in Rig** to restore the folder. Skills and subfolders you hid separately stay hidden.
-
-Files physically archived by older versions remain listed as **Archived file**. Use **Restore file** to move one back when needed.
-
-## Skill File Requirements
-
-Rig treats a skill as valid when:
-
-- The file is named `SKILL.md`
-- The file is not empty
-- YAML frontmatter exists
-- Frontmatter includes non-empty `name` and `description` fields
-- The markdown body is not empty
-
-Example:
-
-```md
----
-name: accessibility-audit
-description: Audit and improve web accessibility following WCAG guidelines.
----
-
-Use this skill when asked to improve accessibility, keyboard support, or screen reader behavior.
+```text
+~/.agents/skills/
+  meeting-notes/
+    SKILL.md
+    references/
+  code-review/
+    SKILL.md
 ```
 
-## Validation States
+In this example, the sidebar lists `meeting-notes` and `code-review`. Editing or restoring the instructions leaves the files in `references` untouched.
 
-Invalid skills still appear in the list with an `Invalid` badge. Select the skill to see the validation message and fix the underlying `SKILL.md` file.
+## Missing a skill?
 
-Common validation issues include missing frontmatter, invalid YAML, missing `name`, missing `description`, and empty content.
+- Check that the skill folder is directly under `~/.agents/skills`. Rig skips project folders and agent-specific directories.
+- Rig skips folders that start with a dot and symbolic links to folders or files.
+- To use the instructions, your agent also needs to read skills from this location.
+
+## Where does Rig keep versions?
+
+Rig stores compressed versions in `~/.rig/history`. Autosave updates the file as you type. Rig groups consecutive edits into one version and starts another after a minute of inactivity or ten minutes of continuous editing.
+
+Rig keeps up to 100 versions and 20 MiB of compressed history per skill. When either limit is reached, Rig removes the oldest versions first.

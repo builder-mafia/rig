@@ -1,109 +1,21 @@
-<svg width="2048" height="2048" viewBox="0 0 2048 2048" xmlns="http://www.w3.org/2000/svg">
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1024" height="1024" viewBox="0 0 1024 1024">
   <defs>
-    <linearGradient id="waveGradient" x1="180" y1="0" x2="1868" y2="0" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#00B7FF"/>
-      <stop offset="26%" stop-color="#0A7CFF"/>
-      <stop offset="50%" stop-color="#8C4DFF"/>
-      <stop offset="72%" stop-color="#00B7FF"/>
-      <stop offset="100%" stop-color="#008CFF"/>
+    <linearGradient id="slate" x2="0" y2="1">
+      <stop stop-color="#242e39"/>
+      <stop offset=".55" stop-color="#111820"/>
+      <stop offset="1" stop-color="#090d12"/>
     </linearGradient>
-
-    <filter id="outerGlow" x="-50%" y="-80%" width="200%" height="260%">
-      <feGaussianBlur stdDeviation="42" result="blur1"/>
-      <feColorMatrix in="blur1" type="matrix"
-        values="0 0 0 0 0.0
-                0 0 0 0 0.55
-                0 0 0 0 1.0
-                0 0 0 0.9 0" result="blueGlow"/>
-      <feGaussianBlur stdDeviation="18" in="SourceGraphic" result="blur2"/>
-      <feMerge>
-        <feMergeNode in="blueGlow"/>
-        <feMergeNode in="blur2"/>
-        <feMergeNode in="SourceGraphic"/>
-      </feMerge>
-    </filter>
-
-    <filter id="softShadow" x="-20%" y="-40%" width="140%" height="180%">
-      <feDropShadow dx="0" dy="24" stdDeviation="24" flood-color="#000000" flood-opacity="0.35"/>
+    <linearGradient id="rim" x2="0" y2="1">
+      <stop stop-color="#5b6670"/>
+      <stop offset=".55" stop-color="#202932"/>
+      <stop offset="1" stop-color="#080b0f"/>
+    </linearGradient>
+    <path id="tile" d="M384 94H640C735 94 789 94 839 120C867 134 890 157 904 185C930 235 930 289 930 384V640C930 735 930 789 904 839C890 867 867 890 839 904C789 930 735 930 640 930H384C289 930 235 930 185 904C157 890 134 867 120 839C94 789 94 735 94 640V384C94 289 94 235 120 185C134 157 157 134 185 120C235 94 289 94 384 94Z"/>
+    <filter id="shadow" x="-15%" y="-15%" width="130%" height="130%">
+      <feGaussianBlur stdDeviation="10"/>
     </filter>
   </defs>
-
-  <path d="M180 1024
-           C330 1024 430 1024 505 1024
-           C535 1024 548 1012 558 985
-           L600 865
-           C611 834 654 834 665 865
-           L735 1115
-           C746 1154 799 1157 814 1120
-           L935 770
-           C950 727 1010 727 1025 770
-           L1138 1110
-           C1152 1152 1210 1152 1224 1110
-           L1276 960
-           C1286 930 1327 927 1342 955
-           L1372 1010
-           C1384 1032 1417 1032 1430 1010
-           L1490 910
-           C1507 882 1548 884 1562 915
-           L1614 1024
-           C1630 1024 1750 1024 1868 1024"
-        fill="none"
-        stroke="url(#waveGradient)"
-        stroke-width="150"
-        stroke-linecap="round"
-        stroke-linejoin="round"
-        opacity="0.22"
-        filter="url(#outerGlow)"/>
-
-  <path d="M180 1024
-           C330 1024 430 1024 505 1024
-           C535 1024 548 1012 558 985
-           L600 865
-           C611 834 654 834 665 865
-           L735 1115
-           C746 1154 799 1157 814 1120
-           L935 770
-           C950 727 1010 727 1025 770
-           L1138 1110
-           C1152 1152 1210 1152 1224 1110
-           L1276 960
-           C1286 930 1327 927 1342 955
-           L1372 1010
-           C1384 1032 1417 1032 1430 1010
-           L1490 910
-           C1507 882 1548 884 1562 915
-           L1614 1024
-           C1630 1024 1750 1024 1868 1024"
-        fill="none"
-        stroke="url(#waveGradient)"
-        stroke-width="72"
-        stroke-linecap="round"
-        stroke-linejoin="round"
-        filter="url(#softShadow)"/>
-
-  <path d="M180 1024
-           C330 1024 430 1024 505 1024
-           C535 1024 548 1012 558 985
-           L600 865
-           C611 834 654 834 665 865
-           L735 1115
-           C746 1154 799 1157 814 1120
-           L935 770
-           C950 727 1010 727 1025 770
-           L1138 1110
-           C1152 1152 1210 1152 1224 1110
-           L1276 960
-           C1286 930 1327 927 1342 955
-           L1372 1010
-           C1384 1032 1417 1032 1430 1010
-           L1490 910
-           C1507 882 1548 884 1562 915
-           L1614 1024
-           C1630 1024 1750 1024 1868 1024"
-        fill="none"
-        stroke="#9ADFFF"
-        stroke-width="22"
-        stroke-linecap="round"
-        stroke-linejoin="round"
-        opacity="0.55"/>
+  <use xlink:href="#tile" transform="translate(0 11)" opacity=".35" filter="url(#shadow)"/>
+  <use xlink:href="#tile" fill="url(#slate)" stroke="url(#rim)" stroke-width="5"/>
+  <image xlink:href="mark.svg" width="684" height="684" x="170" y="170"/>
 </svg>

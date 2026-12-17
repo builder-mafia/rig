@@ -1,0 +1,44 @@
+<svg preserveAspectRatio="none" overflow="visible" style="display: block;" width="28" height="29" viewBox="0 0 28 29" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g id="&#236;&#160;&#136;&#236;&#130;&#173;&#235;&#169;&#180;" filter="url(#filter0_dii_0_350)">
+<path d="M4 0H24L28 4V24L24 28H4L0 24V4L4 0Z" fill="url(#paint0_linear_0_350)"/>
+<mask id="stroke0_0_350" fill="white">
+<path d="M4 0H24L28 4V24L24 28H4L0 24V4L4 0Z"/>
+</mask>
+<path d="M4 0H24L28 4V24L24 28H4L0 24V4L4 0Z" stroke-width="2" stroke="url(#paint1_linear_0_350)" mask="url(#stroke0_0_350)"/>
+</g>
+<defs>
+<filter id="filter0_dii_0_350" x="0" y="0" width="28" height="29" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
+<feFlood flood-opacity="0" result="BackgroundImageFix"/>
+<feColorMatrix in="SourceAlpha" type="matrix" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 127 0" result="hardAlpha"/>
+<feOffset dy="1"/>
+<feColorMatrix type="matrix" values="0 0 0 0 0.0117647 0 0 0 0 0.0196078 0 0 0 0 0.0352941 0 0 0 0.7 0"/>
+<feBlend mode="normal" in2="BackgroundImageFix" result="effect1_dropShadow_0_350"/>
+<feBlend mode="normal" in="SourceGraphic" in2="effect1_dropShadow_0_350" result="shape"/>
+<feColorMatrix in="SourceAlpha" type="matrix" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 127 0" result="hardAlpha"/>
+<feOffset dy="1"/>
+<feComposite in2="hardAlpha" operator="arithmetic" k2="-1" k3="1"/>
+<feColorMatrix type="matrix" values="0 0 0 0 0.878431 0 0 0 0 0.921569 0 0 0 0 0.956863 0 0 0 0.1 0"/>
+<feBlend mode="normal" in2="shape" result="effect2_innerShadow_0_350"/>
+<feColorMatrix in="SourceAlpha" type="matrix" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 127 0" result="hardAlpha"/>
+<feOffset dy="-1"/>
+<feComposite in2="hardAlpha" operator="arithmetic" k2="-1" k3="1"/>
+<feColorMatrix type="matrix" values="0 0 0 0 0.0313726 0 0 0 0 0.0470588 0 0 0 0 0.0705882 0 0 0 0.48 0"/>
+<feBlend mode="normal" in2="effect2_innerShadow_0_350" result="effect3_innerShadow_0_350"/>
+</filter>
+<linearGradient id="paint0_linear_0_350" x1="14" y1="0" x2="14" y2="28" gradientUnits="userSpaceOnUse">
+<stop stop-color="#536579"/>
+<stop offset="0.06" stop-color="#435262"/>
+<stop offset="0.48" stop-color="#303D4C"/>
+<stop offset="0.5" stop-color="#2B3746"/>
+<stop offset="0.92" stop-color="#222D39"/>
+<stop offset="1" stop-color="#19212B"/>
+</linearGradient>
+<linearGradient id="paint1_linear_0_350" x1="14" y1="0" x2="14" y2="28" gradientUnits="userSpaceOnUse">
+<stop stop-color="#8195A9"/>
+<stop offset="0.11" stop-color="#536579"/>
+<stop offset="0.42" stop-color="#435262"/>
+<stop offset="0.91" stop-color="#435262"/>
+<stop offset="1" stop-color="#303D4C"/>
+</linearGradient>
+</defs>
+</svg>

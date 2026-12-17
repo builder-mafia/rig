@@ -1,335 +1,280 @@
-import { invoke } from '@tauri-apps/api/core';
-import { QueryClient, type QueryFilters } from '@tanstack/react-query';
-import { toast } from '@allin/ui';
-import { z } from 'zod';
-import type { Message } from '@/lib/translations';
-import { SkillSchema, type Skill } from './types';
-import { getSkillFilePath } from './insights';
-import { normalizeSkillPath } from './skillRemoval';
+import type { QueryClient } from '@tanstack/react-query';
+import {
+  api,
+  codeOf,
+  versionsKey,
+  type DocumentFile,
+  type Installed,
+  type Receipt,
+} from './api';
 
-const summarySchema = SkillSchema.pick({
-  name: true,
-  description: true,
-  content: true,
-  isValid: true,
-  validationError: true,
-  updatedAt: true,
-});
-const documentSchema = z.object({
-  content: z.string(),
-  revision: z.string(),
-  summary: summarySchema.optional(),
-});
-type Document = Pick<z.infer<typeof documentSchema>, 'content' | 'revision'>;
-interface State {
-  content: string;
-  saved: Document | null;
-  loading: boolean;
-  saving: boolean;
-  error: 'conflict' | 'load' | 'save' | null;
-}
-type Translate = (message: Message) => string;
+type Status =
+  | 'loading'
+  | 'loadError'
+  | 'clean'
+  | 'dirty'
+  | 'saving'
+  | 'saveError'
+  | 'conflict'
+  | 'restoring'
+  | 'historyError';
+type Batch = { id: string; started: number; last: number };
+const IDLE_SAVE = 500;
+const MAX_WAIT = 2000;
+// WebKit exposes getRandomValues even for custom-protocol webviews.
+const batchId = () => crypto.getRandomValues(new Uint32Array(4)).join('-');
 
-// Sessions outlive the selected row: switching skills cannot lose a draft or
-// send its pending save to the next skill. Failed drafts stay available on return.
-export class SkillDocumentSession {
-  private state: State = {
-    content: '',
-    saved: null,
-    loading: true,
-    saving: false,
-    error: null,
-  };
-  private listeners = new Set<() => void>();
-  private timer: ReturnType<typeof setTimeout> | undefined;
-  private loading: Promise<void> | null = null;
-  private saving: Promise<boolean> | null = null;
+export class DocumentSession {
+  private base?: DocumentFile;
+  private draft = '';
+  private status: Status = 'loading';
+  private loading?: Promise<void>;
+  private saving?: Promise<boolean>;
+  private timer?: ReturnType<typeof setTimeout>;
+  private dirtySince?: number;
+  private batch?: Batch;
   private composing = false;
-  private guarded = false;
-  private loadedUpdatedAt: string | null | undefined;
-  private status = {
-    dirty: false,
-    saving: false,
-    error: null as State['error'],
-  };
-  private t: Translate;
-  setTranslator = (t: Translate) => {
-    this.t = t;
-  };
+  private listedStamp?: string;
+  private listeners = new Set<() => void>();
+
   constructor(
+    readonly name: string,
     private client: QueryClient,
-    private rootPath: string,
-    private relativePath: string,
-    t: Translate,
-    private onIdle: () => void = () => {},
-  ) {
-    this.t = t;
-  }
-  getSnapshot = () => this.state;
-  getContentSnapshot = () => this.state.content;
-  getStatusSnapshot = () => this.status;
-  getReadinessSnapshot = () =>
-    this.state.loading ? 'loading' : this.state.saved ? 'ready' : 'unavailable';
-  get evictable() {
-    return !this.listeners.size && !this.loading && !this.saving && !this.dirty;
-  }
-  get retainedCharacters() {
-    return (
-      this.state.content.length +
-      (this.dirty ? this.state.saved!.content.length : 0)
-    );
-  }
-  dispose() {
-    clearTimeout(this.timer);
-    window.removeEventListener('beforeunload', this.beforeUnload);
-  }
-  subscribe = (notify: () => void) => {
-    this.listeners.add(notify);
+    private trim: () => void,
+  ) {}
+
+  subscribe = (fn: () => void) => {
+    this.listeners.add(fn);
     return () => {
-      this.listeners.delete(notify);
-      this.onIdle();
+      this.listeners.delete(fn);
     };
   };
-  get dirty() {
+  private publish(status: Status) {
+    this.status = status;
+    for (const fn of this.listeners) fn();
+  }
+  getStatus = () => this.status;
+  getText = () => this.draft;
+  isReady = () => !!this.base;
+  isBusy = () => this.status === 'restoring' || this.status === 'loading';
+  get path() {
+    return this.base?.path;
+  }
+  get pending() {
     return (
-      this.state.saved !== null &&
-      this.state.content !== this.state.saved.content
+      (!!this.base && this.draft !== this.base.content) ||
+      !!this.saving ||
+      this.status === 'restoring'
     );
   }
-  private beforeUnload = (event: BeforeUnloadEvent) => {
-    event.preventDefault();
-    event.returnValue = '';
-  };
-  private update(change: Partial<State>) {
-    if (
-      (Object.keys(change) as Array<keyof State>).every(key =>
-        Object.is(change[key], this.state[key]),
-      )
-    )
-      return;
-    this.state = { ...this.state, ...change };
-    const guarded = this.dirty || this.state.saving;
-    if (guarded !== this.guarded) {
-      this.guarded = guarded;
-      if (guarded) window.addEventListener('beforeunload', this.beforeUnload);
-      else window.removeEventListener('beforeunload', this.beforeUnload);
-    }
-    if (
-      this.status.dirty !== this.dirty ||
-      this.status.saving !== this.state.saving ||
-      this.status.error !== this.state.error
-    )
-      this.status = {
-        dirty: this.dirty,
-        saving: this.state.saving,
-        error: this.state.error,
-      };
-    this.listeners.forEach(notify => notify());
+  get evictable() {
+    return !this.listeners.size && !this.pending && !this.loading;
   }
-  private accept(
-    document: z.infer<typeof documentSchema>,
-    replaceContent = false,
-  ) {
-    const saved =
-      this.state.saved?.revision === document.revision
-        ? this.state.saved
-        : { content: document.content, revision: document.revision };
-    this.update({
-      saved,
-      error: null,
-      ...(replaceContent ? { content: document.content } : {}),
-    });
-    if (document.summary) {
-      this.loadedUpdatedAt = document.summary.updatedAt;
-      const summary = document.summary;
-      this.client.setQueriesData<Skill[]>(this.queryFilters(), previous => {
-        if (!previous) return previous;
-        return previous.map(skill =>
-          (
-            skill.rootPath === this.rootPath
-              ? skill.relativePath === this.relativePath
-              : normalizeSkillPath(getSkillFilePath(skill)) === this.filePath()
-          )
-            ? { ...skill, ...summary }
-            : skill,
-        );
-      });
-    }
+  get size() {
+    return this.draft.length;
   }
-  private filePath() {
-    return normalizeSkillPath(
-      getSkillFilePath({
-        rootPath: this.rootPath,
-        relativePath: this.relativePath,
-        isArchived: false,
-      }),
-    );
-  }
-  private queryFilters(): QueryFilters {
-    const path = this.filePath();
-    return {
-      queryKey: ['skills'],
-      // A file may also appear under an imported ancestor root.
-      predicate: query =>
-        typeof query.queryKey[2] === 'string' &&
-        path.startsWith(`${normalizeSkillPath(query.queryKey[2])}/`),
+
+  // The native installer publishes exactly the reviewed bytes. Reuse them
+  // without another roundtrip, but never overwrite a local draft.
+  installed(file: Installed, content: string) {
+    if (this.pending || this.loading) return;
+    this.base = {
+      ...file,
+      content,
+      historyChanged: false,
+      historyError: false,
     };
+    this.listedStamp = file.stamp;
+    this.draft = content;
+    this.batch = undefined;
+    this.publish('clean');
   }
-  load = (updatedAt?: string | null): Promise<void> => {
+
+  // Track the stamp last observed by the sidebar separately from local writes.
+  // A receipt never needs to rewrite (or invalidate) the whole list.
+  load(stamp: string, discard = false): Promise<void> {
     if (this.loading) return this.loading;
-    if (this.dirty || this.saving) return Promise.resolve();
     if (
-      this.state.saved &&
-      updatedAt !== undefined &&
-      updatedAt === this.loadedUpdatedAt
+      this.pending &&
+      (!discard || this.saving || this.status === 'restoring')
     )
       return Promise.resolve();
-    this.loading = this.read().finally(() => {
-      this.loading = null;
-      this.onIdle();
-    });
+    if (
+      !discard &&
+      this.base &&
+      (this.listedStamp === stamp || this.base.stamp === stamp)
+    ) {
+      this.listedStamp = stamp;
+      return Promise.resolve();
+    }
+    this.cancelTimer();
+    this.publish('loading');
+    this.loading = api
+      .read(this.name)
+      .then(doc => {
+        this.listedStamp = stamp;
+        this.batch = undefined;
+        this.base = doc;
+        this.draft = doc.content;
+        this.publish('clean');
+      })
+      .catch(() => this.publish(this.base ? 'conflict' : 'loadError'))
+      .finally(() => {
+        this.loading = undefined;
+        this.trim();
+      });
     return this.loading;
-  };
-  private async read() {
-    const savedAtStart = this.state.saved;
-    if (!this.state.saved) this.update({ loading: true });
-    try {
-      const document = documentSchema.parse(
-        await invoke('read_skill_document', {
-          rootPath: this.rootPath,
-          relativePath: this.relativePath,
-        }),
+  }
+  private cancelTimer() {
+    clearTimeout(this.timer);
+    this.dirtySince = undefined;
+  }
+  compose(value: boolean) {
+    if (this.composing === value) return;
+    this.composing = value;
+    if (value) this.cancelTimer();
+    else if (this.base && this.draft !== this.base.content)
+      this.edit(this.draft);
+  }
+  edit(text: string) {
+    if (!this.base || this.status === 'restoring' || this.status === 'loading')
+      return;
+    this.draft = text;
+    if (this.status === 'conflict') {
+      this.publish('conflict');
+      return;
+    }
+    clearTimeout(this.timer);
+    if (this.draft === this.base.content && !this.saving) {
+      this.dirtySince = undefined;
+      this.publish('clean');
+      return;
+    }
+    const now = Date.now();
+    if (
+      !this.batch ||
+      now - this.batch.last >= 60_000 ||
+      now - this.batch.started >= 600_000
+    )
+      this.batch = { id: batchId(), started: now, last: now };
+    this.batch.last = now;
+    this.publish('dirty');
+    if (!this.composing) {
+      this.dirtySince ??= now;
+      this.timer = setTimeout(
+        () => void this.flush(),
+        Math.min(IDLE_SAVE, MAX_WAIT - (now - this.dirtySince)),
       );
-      // A refresh can finish after typing starts. Keep that draft and revision.
-      if (!this.dirty && !this.saving && this.state.saved === savedAtStart) {
-        this.accept(document, true);
-      }
-    } catch {
-      this.update({ error: 'load' });
-    } finally {
-      this.update({ loading: false });
     }
   }
-  change = (content: string) => {
-    this.update({ content });
-    clearTimeout(this.timer);
-    if (!this.composing && !this.state.error && this.dirty)
-      this.timer = setTimeout(() => void this.save(), 1000);
-  };
-  composition = (active: boolean) => {
-    this.composing = active;
-    clearTimeout(this.timer);
-    if (!active) this.change(this.state.content);
-  };
-  save = (): Promise<boolean> => {
-    clearTimeout(this.timer);
-    if (this.saving) return this.saving;
-    if (!this.state.saved) return Promise.resolve(false);
-    if (!this.dirty) return Promise.resolve(true);
-    this.saving = this.write().finally(() => {
-      this.saving = null;
-      this.onIdle();
-    });
+  private invalidate(receipt: Receipt) {
+    if (receipt.historyChanged)
+      void this.client.invalidateQueries({ queryKey: versionsKey(this.name) });
+  }
+  private save(content: string, revision: string, batch: string) {
+    this.publish('saving');
+    return api
+      .save(this.name, content, revision, batch)
+      .then(receipt => {
+        this.base = { ...this.base!, ...receipt, content };
+        this.invalidate(receipt);
+        this.publish(
+          this.draft !== content
+            ? 'dirty'
+            : receipt.historyError
+              ? 'historyError'
+              : 'clean',
+        );
+        return true;
+      })
+      .catch(error => {
+        this.cancelTimer();
+        this.publish(codeOf(error) === 'conflict' ? 'conflict' : 'saveError');
+        return false;
+      })
+      .finally(() => {
+        this.saving = undefined;
+        this.trim();
+      });
+  }
+  flush = async (): Promise<boolean> => {
+    if (
+      this.status === 'loading' ||
+      this.status === 'restoring' ||
+      this.composing
+    )
+      return !this.pending;
+    if (this.status === 'conflict') return !this.pending;
+    this.cancelTimer();
+    if (this.saving && !(await this.saving)) return false;
+    if (!this.base || this.draft === this.base.content) return true;
+    this.saving ??= this.save(
+      this.draft,
+      this.base.revision,
+      this.batch?.id ?? batchId(),
+    );
     return this.saving;
   };
-  private async write(): Promise<boolean> {
-    this.update({ saving: true });
+  leave() {
+    this.composing = false;
+    void this.flush();
+    this.batch = undefined;
+  }
+  async restore(id: string) {
+    if (!this.base || !(await this.flush()) || this.pending)
+      throw new Error('Busy');
+    this.publish('restoring');
     try {
-      // An older scan must not overwrite the row returned by this save.
-      void this.client.cancelQueries(this.queryFilters());
-      do {
-        const content = this.state.content;
-        const saved = documentSchema.parse(
-          await invoke('save_skill_document', {
-            rootPath: this.rootPath,
-            relativePath: this.relativePath,
-            content,
-            expectedRevision: this.state.saved!.revision,
-          }),
-        );
-        this.accept(saved);
-        // Compatibility with an older native backend during frontend development.
-        if (!saved.summary)
-          void this.client.invalidateQueries(this.queryFilters());
-      } while (this.dirty && !this.composing);
-      if (!this.dirty)
-        toast.success(this.t('Content updated'), {
-          id: `saved:${this.rootPath}/${this.relativePath}`,
-          position: 'top-center',
-        });
-      return !this.dirty;
-    } catch (cause) {
-      const conflict =
-        typeof cause === 'object' &&
-        cause !== null &&
-        'code' in cause &&
-        cause.code === 'conflict';
-      this.update({ error: conflict ? 'conflict' : 'save' });
-      toast.error(
-        this.t(
-          conflict
-            ? 'This file changed in another app.'
-            : 'Couldn’t save changes.',
-        ),
-        { position: 'top-center' },
-      );
-      return false;
-    } finally {
-      this.update({ saving: false });
+      const result = await api.restore(this.name, id, this.base.revision);
+      this.batch = undefined;
+      this.base = result;
+      this.draft = result.content;
+      this.invalidate(result);
+      this.publish('clean');
+    } catch (error) {
+      this.publish(codeOf(error) === 'conflict' ? 'conflict' : 'clean');
+      throw error;
     }
   }
-  discardAndReload = async () => {
-    if (this.saving) await this.saving;
-    clearTimeout(this.timer);
-    this.update({ content: this.state.saved?.content ?? '', error: null });
-    await this.load();
-  };
 }
 
-const sessions = new WeakMap<QueryClient, Map<string, SkillDocumentSession>>();
-const MAX_CACHED_DOCUMENTS = 20;
-const MAX_CACHED_CHARACTERS = 1_000_000;
-
-export const getSkillDocumentSession = (
-  client: QueryClient,
-  skill: Pick<Skill, 'rootPath' | 'relativePath'>,
-  t: Translate,
-) => {
-  let documents = sessions.get(client);
-  if (!documents) {
-    documents = new Map();
-    sessions.set(client, documents);
+// Drafts survive navigation. Only clean, unsubscribed documents participate in eviction.
+export class Documents {
+  private sessions = new Map<string, DocumentSession>();
+  constructor(private client: QueryClient) {}
+  get(name: string) {
+    const session =
+      this.sessions.get(name) ??
+      new DocumentSession(name, this.client, this.trim);
+    this.sessions.delete(name);
+    this.sessions.set(name, session);
+    return session;
   }
-  const cache = documents;
-  const prune = (protectedSession?: SkillDocumentSession) => {
-    let characters = 0;
-    for (const session of cache.values())
-      characters += session.retainedCharacters;
-    for (const [key, session] of cache) {
-      if (
-        cache.size <= MAX_CACHED_DOCUMENTS &&
-        characters <= MAX_CACHED_CHARACTERS
-      )
-        break;
-      // Drafts (including failed saves), pending IO and mounted editors survive.
-      if (session === protectedSession || !session.evictable) continue;
-      session.dispose();
-      cache.delete(key);
-      characters -= session.retainedCharacters;
+  seed(file: Installed, content: string) {
+    this.get(file.name).installed(file, content);
+    this.trim();
+  }
+  private trim = () => {
+    let size = 0;
+    for (const s of this.sessions.values()) size += s.size;
+    for (const [key, s] of this.sessions) {
+      if (this.sessions.size <= 20 && size <= 1_000_000) break;
+      if (s.evictable) {
+        size -= s.size;
+        this.sessions.delete(key);
+      }
     }
   };
-  const key = JSON.stringify([skill.rootPath, skill.relativePath]);
-  let session = cache.get(key);
-  if (!session)
-    session = new SkillDocumentSession(
-      client,
-      skill.rootPath,
-      skill.relativePath,
-      t,
-      prune,
+  flushAll = async () => {
+    const results = await Promise.all(
+      Array.from(this.sessions.values(), s => s.flush()),
     );
-  cache.delete(key);
-  cache.set(key, session);
-  prune(session);
-  return session;
-};
+    return results.every(Boolean) && !this.hasPending();
+  };
+  drafts() {
+    return Array.from(this.sessions.values())
+      .filter(s => s.pending)
+      .map(s => ({ name: s.name, content: s.getText() }));
+  }
+  hasPending = () => Array.from(this.sessions.values()).some(s => s.pending);
+}
