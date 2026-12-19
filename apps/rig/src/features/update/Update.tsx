@@ -1,8 +1,14 @@
 import { invoke, isTauri } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
-import { useCallback, useEffect, useState, useRef } from 'react';
-import { Icon } from '../skills/components/Controls';
+import {
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from 'react';
 import { useText } from '@/lib/translations';
+import { Icon } from '../skills/components/Controls';
 import { getUpdateErrorMessage } from './errors';
 
 type UpdateState =
@@ -55,19 +61,23 @@ export function useUpdate(
   return { state, request };
 }
 
-export function Update({ state, request }: ReturnType<typeof useUpdate>) {
+export function Update({
+  state,
+  request,
+  children,
+}: ReturnType<typeof useUpdate> & { children: ReactNode }) {
   const t = useText();
   const busy = state.kind === 'checking' || state.kind === 'installing';
   return (
     <div className='update'>
-      <button disabled={busy} onClick={() => void request()}>
+      <button type='button' disabled={busy} onClick={() => void request()}>
         {t('업데이트 확인', 'Check for updates')}
         <Icon name='refresh' size={16} />
       </button>
+      {children}
       {state.kind !== 'idle' && (
-        <div
+        <output
           key={state.kind}
-          role='status'
           className='update-result'
           title={state.kind === 'failed' ? state.detail : undefined}
         >
@@ -80,12 +90,12 @@ export function Update({ state, request }: ReturnType<typeof useUpdate>) {
                 : state.kind === 'failed'
                   ? t('업데이트하지 못했어요.', 'Update failed.')
                   : state.kind === 'available' && (
-                      <button onClick={() => void request(true)}>
+                      <button type='button' onClick={() => void request(true)}>
                         {state.version}{' '}
                         {t('설치하고 재시작', 'Install and restart')}
                       </button>
                     )}
-        </div>
+        </output>
       )}
     </div>
   );

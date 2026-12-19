@@ -1,6 +1,6 @@
 'use client';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { isTauri } from '@tauri-apps/api/core';
+import { invoke, isTauri } from '@tauri-apps/api/core';
 import { DocumentLifecycle } from './DocumentLifecycle';
 import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
 import {
@@ -18,6 +18,9 @@ import {
   useStatus,
 } from '@/features/skills/useSkillDocument';
 import { Icon, Message } from '@/features/skills/components/Controls';
+import { DeleteSkill } from '@/features/skills/components/DeleteSkill';
+import { NewSkill } from '@/features/skills/components/NewSkill';
+import { Settings } from './Settings';
 import { DocumentBar } from '@/features/skills/components/DocumentBar';
 import { SkillDocumentEditor } from '@/features/skills/components/SkillDocumentEditor';
 import {
@@ -27,15 +30,16 @@ import {
   type Action,
 } from '@/features/skills/components/SkillHistoryPanel';
 import { SkillList } from '@/features/skills/components/SkillList';
+import Store from '@/features/skills/components/Store';
 import { Update, useUpdate } from '@/features/update/Update';
 import { useText } from '@/lib/translations';
 
-const Store = lazy(() => import('@/features/skills/components/Store'));
 const Markdown = lazy(
   () => import('@/features/skills/components/SkillMarkdown'),
 );
 type View =
   | { kind: 'store' }
+  | { kind: 'new' }
   | { kind: 'edit'; preview: boolean; history: boolean }
   | { kind: 'compare'; name: string; version: Version };
 const edit = { kind: 'edit', preview: false, history: false } satisfies View;
@@ -51,16 +55,19 @@ function Workspace({
   documents,
   view,
   navigate,
+  onDeleted,
 }: {
   skill: Skill;
   documents: Documents;
-  view: Exclude<View, { kind: 'store' }>;
+  view: Exclude<View, { kind: 'store' | 'new' }>;
   navigate: (v: View) => void;
+  onDeleted: () => void;
 }) {
   const t = useText();
   const [session] = useState(() => documents.get(skill.name));
   const ready = useSkillDocument(session, skill.stamp);
   const [action, confirm] = useState<Action>();
+  const [deleting, setDeleting] = useState(false);
   const comparing = view.kind === 'compare';
   const history = comparing || view.history;
   const preview = !comparing && view.preview;
@@ -75,6 +82,7 @@ function Workspace({
     <>
       <main>
         <DocumentBar
+          onDelete={() => setDeleting(true)}
           session={session}
           stamp={skill.stamp}
           preview={preview}
@@ -109,6 +117,14 @@ function Workspace({
           selected={comparing ? view.version : undefined}
           select={select}
           confirm={confirm}
+        />
+      )}
+      {deleting && (
+        <DeleteSkill
+          session={session}
+          documents={documents}
+          close={() => setDeleting(false)}
+          onDeleted={onDeleted}
         />
       )}
       {action && (
@@ -156,9 +172,11 @@ export function Rig() {
   const t = useText();
   const client = useQueryClient();
   const [documents] = useState(() => new Documents(client));
+  const [creating, setCreating] = useState(false);
 
   const [selection, setSelection] = useState<string>();
   const [view, navigate] = useState<View>(edit);
+  const add = useCallback(() => navigate({ kind: 'new' }), []);
   const [collapsed, collapse] = useState(false);
   const store = view.kind === 'store';
   const query = useQuery({ ...libraryQuery, refetchOnWindowFocus: true });
@@ -173,6 +191,10 @@ export function Rig() {
   const skills = query.data ?? empty;
   const selected = skills.find(s => s.name === selection) ?? skills[0];
   const compare = view.kind === 'compare' && selected?.name === view.name;
+  const compact = collapsed || compare;
+  useEffect(() => {
+    if (isTauri()) void invoke('set_compact_header', { compact });
+  }, [compact]);
   const select = useCallback((name: string) => {
     setSelection(name);
     navigate(edit);
@@ -183,46 +205,66 @@ export function Rig() {
   }, []);
   const update = useUpdate(documents.flushAll, reveal);
   useEffect(() => {
-    const onEscape = (e: KeyboardEvent) => {
+    const shortcut = (e: KeyboardEvent) => {
       if (
         e.defaultPrevented ||
-        e.key !== 'Escape' ||
         e.isComposing ||
-        document.querySelector('[role=dialog],[role=menu]')
+        creating ||
+        update.state.kind === 'installing'
       )
         return;
+      const sidebar =
+        e.metaKey &&
+        !e.shiftKey &&
+        !e.altKey &&
+        !e.ctrlKey &&
+        (e.code === 'KeyB' || e.key.toLowerCase() === 'b');
+      if (!sidebar && e.key !== 'Escape') return;
+      if (document.querySelector('[role=dialog],[role=menu]')) return;
+      if (sidebar) {
+        if (compare) return;
+        e.preventDefault();
+        if (!e.repeat) collapse(current => !current);
+        return;
+      }
       if (compare) navigate({ kind: 'edit', history: true, preview: false });
       else navigate(edit);
     };
-    window.addEventListener('keydown', onEscape);
-    return () => window.removeEventListener('keydown', onEscape);
-  }, [compare]);
+    window.addEventListener('keydown', shortcut);
+    return () => window.removeEventListener('keydown', shortcut);
+  }, [compare, creating, update.state.kind]);
   const toggle = t('사이드바 전환', 'Toggle sidebar');
+  const sidebarButton = (
+    <button
+      type='button'
+      title={`${toggle} (⌘B)`}
+      aria-label={toggle}
+      aria-keyshortcuts='Meta+B'
+      aria-expanded={!collapsed}
+      aria-controls='skills-sidebar'
+      onClick={() => collapse(current => !current)}
+    >
+      <Icon name='panel-left' />
+    </button>
+  );
   return (
     <div
-      inert={update.state.kind === 'installing'}
+      inert={creating || update.state.kind === 'installing'}
       className={
-        'rig' +
-        (compare || collapsed ? ' wide' : '') +
-        (isTauri() ? ' native' : '')
+        'rig' + (compact ? ' wide' : '') + (isTauri() ? ' native' : '')
       }
     >
       <DocumentLifecycle documents={documents} />
       {!compare && (
-        <aside className='sidebar' hidden={collapsed}>
+        <aside id='skills-sidebar' className='sidebar' hidden={collapsed}>
           <div className='side-top' data-tauri-drag-region=''>
             <span className='traffic' />
-            <button
-              title={toggle}
-              aria-label={toggle}
-              onClick={() => collapse(true)}
-            >
-              <Icon name='panel-left' />
-            </button>
+            {!collapsed && sidebarButton}
           </div>
           <SkillList
             skills={skills}
-            selected={store ? undefined : selected?.name}
+            selected={store || view.kind === 'new' ? undefined : selected?.name}
+            onAdd={add}
             onSelect={select}
           />
           <div className='side-bottom'>
@@ -234,34 +276,34 @@ export function Rig() {
               <Icon name={store ? 'store-active' : 'store'} />
               <span>{t('스킬 둘러보기', 'Explore skills')}</span>
             </button>
-            <Update {...update} />
+            <Update {...update}>
+              <Settings />
+            </Update>
           </div>
         </aside>
       )}
-      {(collapsed || compare) && (
+      {compact && (
         <div className='compact'>
           <span className='traffic' />
-          {!compare && (
-            <button
-              title={toggle}
-              aria-label={toggle}
-              onClick={() => collapse(false)}
-            >
-              <Icon name='panel-left' />
-            </button>
-          )}
+          {!compare && sidebarButton}
         </div>
       )}
-      {store ? (
+      {view.kind === 'new' ? (
+        <NewSkill
+          documents={documents}
+          select={select}
+          close={() => navigate(edit)}
+          busy={creating}
+          setBusy={setCreating}
+        />
+      ) : store ? (
         <main>
-          <Suspense fallback={<Message>…</Message>}>
-            <Store
-              documents={documents}
-              skills={skills}
-              select={select}
-              close={() => navigate(edit)}
-            />
-          </Suspense>
+          <Store
+            documents={documents}
+            skills={skills}
+            select={select}
+            close={() => navigate(edit)}
+          />
         </main>
       ) : selected ? (
         <Workspace
@@ -270,6 +312,11 @@ export function Rig() {
           documents={documents}
           view={view.kind === 'compare' && !compare ? edit : view}
           navigate={navigate}
+          onDeleted={() => {
+            const index = skills.indexOf(selected);
+            setSelection((skills[index + 1] ?? skills[index - 1])?.name);
+            navigate(edit);
+          }}
         />
       ) : (
         <main>
@@ -284,6 +331,9 @@ export function Rig() {
             <div className='message'>
               <h1>{t('아직 스킬이 없어요', 'No skills yet')}</h1>
               <code>~/.agents/skills/</code>
+              <button type='button' onClick={add}>
+                {t('새 스킬 만들기', 'Create a skill')}
+              </button>
               <button onClick={() => navigate({ kind: 'store' })}>
                 {t('스킬 둘러보기', 'Explore skills')}
               </button>

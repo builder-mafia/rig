@@ -18,6 +18,44 @@ fn fixture() -> (tempfile::TempDir, Library) {
 }
 
 #[test]
+fn trash_only_moves_the_confirmed_local_skill_with_its_support_files() {
+    let (home, lib) = fixture();
+    let doc = lib.read("sample").unwrap();
+    fs::write(lib.root.join("sample/helper.txt"), "data").unwrap();
+    put(&lib.root, "other", "unrelated");
+    let target = home.path().join("trash");
+    let move_dir = |dir: &Path| -> Result<()> { Ok(fs::rename(dir, &target)?) };
+    assert!(lib
+        .trash("../other", &doc.receipt.revision, move_dir)
+        .is_err());
+    let failed = lib.trash("sample", &doc.receipt.revision, |_| {
+        Err(error("io", "denied"))
+    });
+    assert!(failed.is_err());
+    fs::write(lib.file("sample").unwrap(), "outside edit").unwrap();
+    assert_eq!(
+        lib.trash("sample", &doc.receipt.revision, move_dir)
+            .unwrap_err()
+            .code,
+        "conflict"
+    );
+    assert!(!target.exists());
+    let current = lib.read("sample").unwrap();
+    lib.trash("sample", &current.receipt.revision, move_dir)
+        .unwrap();
+    assert_eq!(
+        fs::read_to_string(target.join("SKILL.md")).unwrap(),
+        "outside edit"
+    );
+    assert_eq!(
+        fs::read_to_string(target.join("helper.txt")).unwrap(),
+        "data"
+    );
+    assert_eq!(lib.list().unwrap().len(), 1);
+    assert_eq!(lib.read("other").unwrap().content, "unrelated");
+}
+
+#[test]
 fn only_direct_local_files_and_no_body_io() {
     let home = tempdir().unwrap();
     let lib = Library::in_home(home.path());

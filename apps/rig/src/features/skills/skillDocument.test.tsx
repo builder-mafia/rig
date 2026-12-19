@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { createQueryClient } from '@/lib/queryClient';
-import { api, type Receipt, type DocumentFile } from './api';
+import { api, type DocumentFile, type Receipt } from './api';
+import { draftName, template } from './newSkillDraft';
 import { Documents } from './skillDocumentSession';
 
 const receipt = (revision: string): Receipt => ({
@@ -27,6 +28,32 @@ beforeEach(() => {
 afterEach(() => {
   vi.useRealTimers();
   vi.restoreAllMocks();
+  localStorage.removeItem('rig:new-skill');
+});
+
+it('persists an unfinished template on quit without writing a skill folder', async () => {
+  const { docs } = setup();
+  const text = template.replace('name: ', 'name: 회의-요약');
+  docs.newSkill.edit(text);
+  expect(docs.hasPending()).toBe(true);
+  expect(await docs.flushAll()).toBe(true);
+  const next = setup().docs.newSkill;
+  expect(next.getText()).toBe(text);
+  expect(draftName(next.getText())).toBe('회의-요약');
+  next.clear();
+  expect(setup().docs.newSkill.getText()).toBe(template);
+  expect(api.save).not.toHaveBeenCalled();
+});
+
+it('never trashes a skill when the current changes cannot be saved', async () => {
+  const { docs, session } = setup();
+  await session.load('initial');
+  vi.spyOn(api, 'trash').mockResolvedValue();
+  vi.mocked(api.save).mockRejectedValue({ code: 'conflict' });
+  session.edit('keep this draft');
+  await expect(docs.trash(session)).rejects.toThrow();
+  expect(api.trash).not.toHaveBeenCalled();
+  expect(docs.get('example').getText()).toBe('keep this draft');
 });
 
 it('deduplicates pending loads, suppresses no-op edits and notices external stamps', async () => {

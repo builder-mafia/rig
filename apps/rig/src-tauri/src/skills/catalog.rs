@@ -11,6 +11,7 @@ use std::{
 use url::Url;
 
 const LIMIT: usize = 12 * 1024 * 1024;
+const SEARCH_LIMIT: usize = 75;
 const HOST: &str = "https://skills.sh";
 #[derive(Deserialize, Serialize, Debug)]
 pub struct Listing {
@@ -110,9 +111,11 @@ impl Catalog {
             return Ok(vec![]);
         }
         // Use the same public GitHub catalog endpoints as the skills CLI.
-        let url =
-            Url::parse_with_params("https://skills.sh/api/search", &[("q", q), ("limit", "25")])
-                .map_err(|_| unavailable())?;
+        let url = Url::parse_with_params(
+            "https://skills.sh/api/search",
+            &[("q", q), ("limit", &SEARCH_LIMIT.to_string())],
+        )
+        .map_err(|_| unavailable())?;
         let data: Results =
             serde_json::from_slice(&get(&self.client, url).await?).map_err(|_| unavailable())?;
         let mut seen = HashSet::new();
@@ -122,6 +125,7 @@ impl Catalog {
             .filter(|s| {
                 source_valid(&s.source, &s.slug) && seen.insert((s.source.clone(), s.slug.clone()))
             })
+            .take(SEARCH_LIMIT)
             .collect())
     }
     async fn preview(&self, source: &str, slug: &str) -> Result<Preview> {
