@@ -11,7 +11,7 @@ import { useText } from '@/lib/translations';
 import type { Skill } from '../api';
 import { Icon } from './Controls';
 
-const STEP = 42;
+const STEP = 44; // 36px button and 8px gap
 const BUFFER = 4;
 const SkillRow = memo(function SkillRow({
   name,
@@ -190,9 +190,7 @@ export const SkillList = memo(function SkillList({
             setQuery('');
             onAdd();
           }}
-        >
-          +
-        </button>
+        />
       </div>
       {items.length ? (
         <Rows items={items} selected={selected} onSelect={onSelect} />

@@ -208,7 +208,12 @@ it('keeps the search shortcut without a badge and bounds overscroll in a large l
   expect(document.activeElement).toBe(screen.getByLabelText('내 스킬 검색'));
   const list = document.querySelector('.skill-list');
   if (!list) throw new Error('Missing skill list');
-  for (const top of [210000, -150, 210000, -200]) {
+  const end = Number.parseInt(
+    list.querySelector('div')?.style.height ?? '',
+    10,
+  );
+  expect(end).toBeGreaterThan(0);
+  for (const top of [end, -150, end, -200]) {
     list.scrollTop = top;
     fireEvent.scroll(list);
     const visible = list.querySelectorAll('.skill');

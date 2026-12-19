@@ -198,9 +198,9 @@
   font-size: 12px;
 }
 .details footer {
-  padding: 24px 28px 24px 32px;
+  padding: 24px 32px;
   display: flex;
-  gap: 12px;
+  gap: 16px;
   justify-content: space-between;
   align-items: center;
   background: linear-gradient(#222d39, #131b25 24%, #0d131c);
@@ -213,13 +213,14 @@
 }
 .install {
   flex: none;
-  width: 153px;
-  height: 52px;
-  background: url(/rig/install.svg);
+  position: relative;
+  isolation: isolate;
+  height: 44px;
+  padding: 8px 24px;
+  --face: url(/rig/install.svg);
   font-size: 14px;
   color: #181109;
   font-weight: 700;
-  padding-bottom: 6px;
 }
 @media (max-width: 1110px) {
   .categories button {
@@ -227,16 +228,13 @@
   }
   .detail-body,
   .details footer {
-    padding: 18px;
+    padding: 16px;
   }
   .detail-body h2 {
     font-size: 19px;
   }
   .detail-body .title-row {
     flex-wrap: wrap;
-  }
-  .result {
-    padding: 0 10px 4px 14px;
   }
 }
 
