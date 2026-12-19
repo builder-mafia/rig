@@ -160,8 +160,9 @@ main,
 }
 .rig:not(.native) .traffic:after {
   content: "";
-  width: 52px;
-  height: 14px;
+  width: 60px;
+  height: 15px;
+  margin-top: 1px; /* The last pixel is the SVG's bottom shadow. */
   background: url(/rig/traffic.svg);
 }
 .compact {

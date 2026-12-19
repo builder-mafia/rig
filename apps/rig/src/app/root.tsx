@@ -27,10 +27,10 @@ import {
   type Action,
 } from '@/features/skills/components/SkillHistoryPanel';
 import { SkillList } from '@/features/skills/components/SkillList';
+import Store from '@/features/skills/components/Store';
 import { Update, useUpdate } from '@/features/update/Update';
 import { useText } from '@/lib/translations';
 
-const Store = lazy(() => import('@/features/skills/components/Store'));
 const Markdown = lazy(
   () => import('@/features/skills/components/SkillMarkdown'),
 );
@@ -254,14 +254,12 @@ export function Rig() {
       )}
       {store ? (
         <main>
-          <Suspense fallback={<Message>…</Message>}>
-            <Store
-              documents={documents}
-              skills={skills}
-              select={select}
-              close={() => navigate(edit)}
-            />
-          </Suspense>
+          <Store
+            documents={documents}
+            skills={skills}
+            select={select}
+            close={() => navigate(edit)}
+          />
         </main>
       ) : selected ? (
         <Workspace

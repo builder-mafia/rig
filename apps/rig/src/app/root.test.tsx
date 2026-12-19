@@ -228,3 +228,107 @@ it('loads only the chosen category, reuses results, and preserves all sources in
   expect(vi.mocked(api.search).mock.calls).toEqual([['design'], ['writing']]);
   expect(api.preview).toHaveBeenCalledTimes(3);
 });
+
+const firstSkill = { slug: 'first-skill', source: 'first/repo', installs: 12 };
+const secondSkill = { slug: 'second-skill', source: 'next/repo', installs: 8 };
+const packagePreview = {
+  token: 'checked',
+  markdown: '# Guide',
+  files: ['SKILL.md'],
+  audits: [],
+};
+
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  let reject!: (error: Error) => void;
+  const promise = new Promise<T>((accept, fail) => {
+    resolve = accept;
+    reject = fail;
+  });
+  return { promise, resolve, reject };
+}
+
+it('shows both skeletons for a pending list and retries a failed category without changing it', async () => {
+  const pending = deferred<(typeof firstSkill)[]>();
+  const retry = deferred<(typeof firstSkill)[]>();
+  vi.spyOn(api, 'search')
+    .mockResolvedValueOnce([])
+    .mockReturnValueOnce(pending.promise)
+    .mockReturnValueOnce(retry.promise);
+  vi.spyOn(api, 'preview').mockResolvedValue(packagePreview);
+  await open();
+  await click('스킬 둘러보기');
+  await screen.findByText('검색 결과가 없어요.');
+  expect(document.querySelector('.skeleton-row')).toBeNull();
+  await click('글쓰기');
+  expect(
+    screen.getByRole('status', { name: '스킬 목록을 불러오는 중' }).children,
+  ).toHaveLength(8);
+  expect(
+    screen.getByRole('status', { name: '스킬 내용을 불러오는 중' }),
+  ).toBeTruthy();
+  expect(api.preview).not.toHaveBeenCalled();
+  pending.reject(new Error('offline'));
+  await screen.findByText('스킬 목록을 불러오지 못했어요');
+  expect(document.querySelector('.detail-loading')).toBeNull();
+  await click('다시 시도');
+  await screen.findByRole('status', { name: '스킬 목록을 불러오는 중' });
+  expect(screen.queryByRole('alert')).toBeNull();
+  retry.resolve([firstSkill]);
+  await screen.findByRole('heading', { name: firstSkill.slug });
+  expect(vi.mocked(api.search).mock.calls).toEqual([
+    ['design'],
+    ['writing'],
+    ['writing'],
+  ]);
+  expect(api.preview).toHaveBeenCalledTimes(1);
+});
+
+it('retains the selected result on a preview error and retries just that preview', async () => {
+  vi.spyOn(api, 'search').mockResolvedValue([firstSkill, secondSkill]);
+  const retry = deferred<typeof packagePreview>();
+  vi.spyOn(api, 'preview')
+    .mockResolvedValueOnce(packagePreview)
+    .mockRejectedValueOnce(new Error('unavailable'))
+    .mockReturnValueOnce(retry.promise);
+  await open();
+  await click('스킬 둘러보기');
+  await screen.findByRole('heading', { name: firstSkill.slug });
+  const second = screen.getByRole('button', { name: /second-skill/ });
+  fireEvent.click(second);
+  await screen.findByText('스킬 내용을 불러오지 못했어요');
+  expect(second.getAttribute('aria-current')).toBe('true');
+  expect(screen.queryByText('내 Mac에 설치')).toBeNull();
+  await click('다시 시도');
+  await screen.findByRole('status', { name: '스킬 내용을 불러오는 중' });
+  expect(document.querySelector('.catalog-loading')).toBeNull();
+  expect(screen.queryByRole('alert')).toBeNull();
+  retry.resolve(packagePreview);
+  await screen.findByRole('heading', { name: secondSkill.slug });
+  expect(api.search).toHaveBeenCalledTimes(1);
+  expect(vi.mocked(api.preview).mock.calls).toEqual([
+    [firstSkill],
+    [secondSkill],
+    [secondSkill],
+  ]);
+});
+
+it('ignores a late preview failure when a different skill is already open', async () => {
+  const late = deferred<typeof packagePreview>();
+  vi.spyOn(api, 'search').mockResolvedValue([firstSkill, secondSkill]);
+  vi.spyOn(api, 'preview')
+    .mockReturnValueOnce(late.promise)
+    .mockResolvedValue(packagePreview);
+  await open();
+  await click('스킬 둘러보기');
+  const next = await screen.findByRole('button', { name: /second-skill/ });
+  expect(
+    screen.getByRole('status', { name: '스킬 내용을 불러오는 중' }),
+  ).toBeTruthy();
+  fireEvent.click(next);
+  await screen.findByRole('heading', { name: secondSkill.slug });
+  late.reject(new Error('stale'));
+  await late.promise.catch(() => {});
+  expect(screen.queryByRole('alert')).toBeNull();
+  expect(screen.getByRole('heading', { name: secondSkill.slug })).toBeTruthy();
+});

@@ -12,6 +12,11 @@ import {
 import { splitSkillMarkdown } from '../markdown';
 import type { Documents } from '../skillDocumentSession';
 import { External, Icon, KeyButton, Message, notify } from './Controls';
+import {
+  SkillDetailsSkeleton,
+  SkillListSkeleton,
+  StoreError,
+} from './StoreFeedback';
 
 const count = new Intl.NumberFormat('en', {
   notation: 'compact',
@@ -181,17 +186,21 @@ export default function Store({
     queryKey: ['store', q],
     queryFn: () => api.search(q),
     enabled: q.length >= 2,
+    networkMode: 'always',
     staleTime: cacheTime,
     select: query ? undefined : distinctSkills,
   });
-  const current =
-    results.data?.find(
-      s => s.slug === active?.slug && s.source === active.source,
-    ) ?? results.data?.[0];
+  const listFailed = results.isError && !results.isFetching;
+  const current = listFailed
+    ? undefined
+    : (results.data?.find(
+        s => s.slug === active?.slug && s.source === active.source,
+      ) ?? results.data?.[0]);
   const preview = useQuery({
     queryKey: ['preview', current?.source, current?.slug],
     queryFn: () => api.preview(current!),
     enabled: !!current && term === query,
+    networkMode: 'always',
     staleTime: cacheTime,
     gcTime: 60_000,
   });
@@ -237,6 +246,8 @@ export default function Store({
   });
   const installed = skills.some(s => s.name === current?.slug);
   const loading = term !== query || (results.isFetching && !results.data);
+  const loadingDetails =
+    loading || (!!current && preview.isFetching && !preview.data);
   return (
     <>
       <header data-tauri-drag-region='' className='toolbar'>
@@ -290,10 +301,7 @@ export default function Store({
                   setActive(undefined);
                 }
               }}
-              placeholder={t(
-                '스킬 이름이나 설명으로 검색',
-                'Search by skill or description',
-              )}
+              placeholder={t('스킬 이름이나 설명으로 검색', 'Search skills')}
             />
           </label>
           <div className='title-row'>
@@ -306,7 +314,7 @@ export default function Store({
             {t('누적 설치', 'Installs')}
           </div>
           {loading ? (
-            <Message>…</Message>
+            <SkillListSkeleton />
           ) : q.length < 2 ? (
             <Message>
               {t(
@@ -314,10 +322,8 @@ export default function Store({
                 'Enter at least two characters.',
               )}
             </Message>
-          ) : results.isError ? (
-            <Message retry={results.refetch}>
-              {t('스킬 목록을 불러오지 못했어요.', 'Could not load skills.')}
-            </Message>
+          ) : listFailed ? (
+            <StoreError scope='list' retry={() => void results.refetch()} />
           ) : !results.data?.length ? (
             <Message>{t('검색 결과가 없어요.', 'No results.')}</Message>
           ) : (
@@ -345,12 +351,10 @@ export default function Store({
           )}
         </section>
         <section className='details'>
-          {loading || !current ? null : preview.isError ? (
-            <Message retry={preview.refetch}>
-              {t('스킬을 열지 못했어요.', 'Could not open skill.')}
-            </Message>
-          ) : !preview.data ? (
-            <Message>{t('스킬을 불러오고 있어요…', 'Loading skill…')}</Message>
+          {loadingDetails ? (
+            <SkillDetailsSkeleton />
+          ) : !current ? null : preview.isError || !preview.data ? (
+            <StoreError scope='details' retry={() => void preview.refetch()} />
           ) : (
             <>
               <Details

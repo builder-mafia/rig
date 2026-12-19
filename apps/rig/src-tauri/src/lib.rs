@@ -6,6 +6,8 @@ use std::sync::{
 use tauri::{Emitter, Manager, RunEvent, WindowEvent};
 mod skills;
 mod update;
+#[cfg(target_os = "macos")]
+mod window_controls;
 
 #[derive(Default)]
 struct EditorReady(AtomicBool);
@@ -146,7 +148,13 @@ pub fn run() {
         .build(tauri::generate_context!())
         .expect("error while building tauri application");
 
-    app.run(|app_handle, event| match event {
+    #[cfg(target_os = "macos")]
+    let mut controls = None;
+    app.run(move |app_handle, event| match event {
+        #[cfg(target_os = "macos")]
+        RunEvent::Ready => controls = window_controls::watch(app_handle),
+        #[cfg(target_os = "macos")]
+        RunEvent::Exit => drop(controls.take()),
         // A user-initiated quit has no exit code. The editor replies with
         // finish_quit only after every pending write has been acknowledged.
         RunEvent::ExitRequested {
