@@ -246,9 +246,6 @@ input::placeholder {
     0 2px 2px #03050988;
   color: var(--brass);
 }
-.list-title button:active {
-  transform: translateY(1px);
-}
 .skill-list,
 .results,
 .versions {
