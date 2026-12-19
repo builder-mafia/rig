@@ -1,10 +1,54 @@
 use super::{
+    catalog::{File, Installed},
     editor::{Document, Receipt},
     history::Version,
     scanner::Entry,
     Library, Result,
 };
 use tauri::State;
+
+#[tauri::command]
+pub async fn create_skill(
+    lib: State<'_, Library>,
+    name: String,
+    content: String,
+) -> Result<Installed> {
+    lib.run(move |l| {
+        l.install(
+            &name,
+            &[File {
+                path: "SKILL.md".into(),
+                contents: content,
+            }],
+        )
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn trash_skill(
+    lib: State<'_, Library>,
+    name: String,
+    expected_revision: String,
+) -> Result<()> {
+    lib.run(move |l| l.trash(&name, &expected_revision, move_to_trash))
+        .await
+}
+
+#[cfg(target_os = "macos")]
+fn move_to_trash(dir: &std::path::Path) -> Result<()> {
+    use objc2_foundation::{NSFileManager, NSURL};
+    let url = NSURL::from_directory_path(dir)
+        .ok_or_else(|| super::error("invalidPath", "Invalid skill folder"))?;
+    NSFileManager::defaultManager()
+        .trashItemAtURL_resultingItemURL_error(&url, None)
+        .map_err(|cause| super::error("io", cause))
+}
+
+#[cfg(not(target_os = "macos"))]
+fn move_to_trash(_dir: &std::path::Path) -> Result<()> {
+    Err(super::error("unavailable", "System Trash unavailable"))
+}
 
 #[tauri::command]
 pub async fn list_skills(lib: State<'_, Library>) -> Result<Vec<Entry>> {

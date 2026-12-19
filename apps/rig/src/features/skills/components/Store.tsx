@@ -214,14 +214,7 @@ export default function Store({
       markdown: string;
     }) => api.install(slug, token),
     onSuccess: async (file, { markdown }) => {
-      documents.seed(file, markdown);
-      const skill = { name: file.name, stamp: file.stamp };
-      await client.cancelQueries({ queryKey: libraryKey });
-      client.setQueryData<Skill[]>(libraryKey, old =>
-        [...(old ?? []).filter(s => s.name !== skill.name), skill].sort(
-          (a, b) => (a.name < b.name ? -1 : 1),
-        ),
-      );
+      await documents.add(file, markdown);
       notify(t('스킬을 설치했어요.', 'Skill installed.'));
     },
     onError: error => {

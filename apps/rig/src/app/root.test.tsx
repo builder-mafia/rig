@@ -14,7 +14,9 @@ import {
   findEditor,
   replaceText,
 } from '@/features/skills/editorTestUtils';
+import { template } from '@/features/skills/newSkillDraft';
 import { createQueryClient } from '@/lib/queryClient';
+import Home from './page';
 import { Rig } from './root';
 
 vi.mock('@/features/skills/components/SkillDiff', () => ({
@@ -32,6 +34,14 @@ const receipt = {
   revision: '1',
 };
 beforeEach(() => {
+  // jsdom has no layout engine. CodeMirror measures the focused draft's caret.
+  const createRange = document.createRange.bind(document);
+  vi.spyOn(document, 'createRange').mockImplementation(() =>
+    Object.assign(createRange(), {
+      getClientRects: () => [],
+      getBoundingClientRect: () => new DOMRect(),
+    }),
+  );
   vi.stubGlobal('matchMedia', () => ({
     matches: false,
     addEventListener: vi.fn(),
@@ -49,6 +59,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
+  localStorage.clear();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
   invoke.mockReset();
@@ -64,6 +75,153 @@ async function open() {
 }
 const click = async (name: string) =>
   fireEvent.click(await screen.findByRole('button', { name }));
+
+it('toggles the sidebar with ⌘B without disturbing the editor or binding ⌘K', async () => {
+  await open();
+  const editor = editorView();
+  const shortcut = (keys: KeyboardEventInit) =>
+    fireEvent.keyDown(editor.contentDOM, { metaKey: true, ...keys });
+  shortcut({ key: 'b' });
+  expect(screen.queryByRole('complementary')).toBeNull();
+  expect(
+    screen
+      .getByRole('button', { name: '사이드바 전환' })
+      .getAttribute('aria-expanded'),
+  ).toBe('false');
+  shortcut({ key: 'b', repeat: true });
+  shortcut({ key: 'B', shiftKey: true });
+  shortcut({ key: 'b', isComposing: true });
+  shortcut({ key: 'k' });
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(screen.queryByRole('complementary')).toBeNull();
+  shortcut({ key: 'ㅠ', code: 'KeyB' });
+  expect(screen.getByRole('complementary')).toBeTruthy();
+  expect(editorView()).toBe(editor);
+  expect(api.read).toHaveBeenCalledTimes(1);
+});
+
+it('switches languages in place, preserves preferences and restores the choice on restart', async () => {
+  localStorage.setItem(
+    'rig:preferences:v1',
+    JSON.stringify({ language: 'ko', other: 1 }),
+  );
+  const root = render(<Home />);
+  const editor = await findEditor('# one');
+  await click('설정');
+  fireEvent.keyDown(window, { key: 'b', metaKey: true });
+  await click('English');
+  await screen.findByRole('dialog', { name: 'Settings' });
+  await click('Close');
+  expect(
+    await screen.findByRole('button', { name: 'Check for updates' }),
+  ).toBeTruthy();
+  expect(editorView()).toBe(editor);
+  expect(document.documentElement.lang).toBe('en');
+  expect(JSON.parse(localStorage.getItem('rig:preferences:v1')!)).toEqual({
+    language: 'en',
+    other: 1,
+  });
+  root.unmount();
+  render(<Home />);
+  await click('Settings');
+  await click('한국어');
+  await click('닫기');
+  expect(
+    await screen.findByRole('button', { name: '업데이트 확인' }),
+  ).toBeTruthy();
+});
+
+it('opens a blank skill at name, preserves unfinished text and creates without extra reads', async () => {
+  const content = '---\nname: first-skill\ndescription: test\n---\n\n';
+  vi.spyOn(api, 'create').mockResolvedValue({
+    ...receipt,
+    name: 'first-skill',
+  });
+  await open();
+  await click('스킬 추가');
+  const draft = await findEditor(template);
+  expect(draft.state.selection.main.head).toBe(
+    template.indexOf('description:') - 1,
+  );
+  expect(draft.dom.querySelector('.empty-skill-body')).toBeTruthy();
+  await click('만들기');
+  expect(api.create).not.toHaveBeenCalled();
+  replaceText(draft, content);
+  await click('one');
+  await click('스킬 추가');
+  await findEditor(content);
+  await click('만들기');
+  await screen.findByRole('button', { name: 'first-skill' });
+  await findEditor(content);
+  expect(api.create).toHaveBeenCalledWith('first-skill', content);
+  expect(api.read).toHaveBeenCalledTimes(1);
+  expect(api.list).toHaveBeenCalledTimes(1);
+  expect(localStorage.getItem('rig:new-skill')).toBeNull();
+});
+
+it('keeps the draft on duplicate names and never overwrites the existing file', async () => {
+  vi.spyOn(api, 'create').mockRejectedValue({ code: 'exists' });
+  vi.spyOn(api, 'save');
+  await open();
+  await click('스킬 추가');
+  const draft = await findEditor(template);
+  replaceText(draft, template.replace('name: ', 'name: ../one'));
+  await click('만들기');
+  expect(api.create).not.toHaveBeenCalled();
+  const content = template.replace('name: ', 'name: one');
+  replaceText(draft, content);
+  await click('만들기');
+  await screen.findByText(/같은 이름의 폴더/);
+  await findEditor(content);
+  await click('취소');
+  await findEditor('# one');
+  expect(api.save).not.toHaveBeenCalled();
+});
+
+async function showDeletion() {
+  const more = await screen.findByRole('button', { name: '더보기' });
+  fireEvent.keyDown(more, { key: 'Enter' });
+  fireEvent.click(await screen.findByRole('menuitem', { name: /스킬 삭제/ }));
+  return screen.findByRole('dialog');
+}
+
+it('requires confirmation, flushes edits and selects the next skill without rescanning', async () => {
+  vi.mocked(api.list).mockResolvedValue([
+    { name: 'one', stamp: '1' },
+    { name: 'two', stamp: '2' },
+  ]);
+  vi.spyOn(api, 'save').mockResolvedValue({ ...receipt, revision: 'new' });
+  vi.spyOn(api, 'trash').mockResolvedValue();
+  await open();
+  const dialog = await showDeletion();
+  expect(dialog.querySelector('strong')?.textContent).toBe('one');
+  await click('취소');
+  expect(api.trash).not.toHaveBeenCalled();
+  replaceText(editorView(), 'fresh edit');
+  await showDeletion();
+  await click('삭제');
+  await findEditor('# two');
+  expect(api.trash).toHaveBeenCalledWith('one', 'new');
+  expect(screen.queryByRole('button', { name: 'one' })).toBeNull();
+  expect(api.list).toHaveBeenCalledTimes(1);
+});
+
+it('preserves the skill if deletion fails, then shows the empty library when the last skill is removed', async () => {
+  vi.spyOn(api, 'trash')
+    .mockRejectedValueOnce({ code: 'io' })
+    .mockResolvedValue();
+  await open();
+  await showDeletion();
+  await click('삭제');
+  await screen.findByRole('alert');
+  await click('취소');
+  await findEditor('# one');
+  await showDeletion();
+  await click('삭제');
+  await screen.findByText('아직 스킬이 없어요');
+  await click('새 스킬 만들기');
+  await findEditor(template);
+});
 
 it('opens history lazily, compares read-only, switches layout locally, and restores', async () => {
   vi.spyOn(api, 'restore').mockResolvedValue({

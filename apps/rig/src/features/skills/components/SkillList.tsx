@@ -132,17 +132,24 @@ export const SkillList = memo(function SkillList({
   skills,
   selected,
   onSelect,
+  onAdd,
 }: {
   skills: Skill[];
   selected?: string;
   onSelect: (name: string) => void;
+  onAdd: () => void;
 }) {
   const t = useText();
   const [query, setQuery] = useState('');
   const input = useRef<HTMLInputElement>(null);
   useEffect(() => {
     const shortcut = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'f') {
+      if (
+        (e.metaKey || e.ctrlKey) &&
+        e.key.toLowerCase() === 'f' &&
+        !document.querySelector('[role=dialog],[role=menu]') &&
+        !input.current?.closest('[hidden]')
+      ) {
         e.preventDefault();
         input.current?.focus();
         input.current?.select();
@@ -152,6 +159,7 @@ export const SkillList = memo(function SkillList({
     return () => window.removeEventListener('keydown', shortcut);
   }, []);
   const search = query.trim().toLowerCase();
+  const addLabel = t('스킬 추가', 'Add skill');
   const items = search
     ? skills.filter(s => s.name.toLowerCase().includes(search))
     : skills;
@@ -172,7 +180,20 @@ export const SkillList = memo(function SkillList({
           }}
         />
       </label>
-      <div className='list-title'>{t('스킬', 'Skills')}</div>
+      <div className='list-title'>
+        {t('스킬', 'Skills')}
+        <button
+          type='button'
+          title={addLabel}
+          aria-label={addLabel}
+          onClick={() => {
+            setQuery('');
+            onAdd();
+          }}
+        >
+          +
+        </button>
+      </div>
       {items.length ? (
         <Rows items={items} selected={selected} onSelect={onSelect} />
       ) : (

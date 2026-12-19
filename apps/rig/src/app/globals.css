@@ -168,13 +168,25 @@ main,
 .compact {
   position: absolute;
   z-index: 3;
-  top: 9px;
+  top: 10px;
   left: 18px;
-  gap: 6px;
+  height: 64px;
+  gap: 7px;
+  pointer-events: none;
+}
+.compact button {
+  pointer-events: auto;
+}
+.compact:has(button):after {
+  content: "";
+  margin-left: 5px;
+  width: 1px;
+  height: 20px;
+  background: var(--line);
 }
 
 .wide main .toolbar {
-  padding-left: 128px;
+  padding-left: 154px;
 }
 .compact:not(:has(button)) + main .toolbar {
   padding-left: 96px;
@@ -206,9 +218,9 @@ input::placeholder {
   color: var(--quiet);
 }
 .list-title {
-  margin: 20px 6px 8px;
+  margin: 20px 0 6px 6px;
   display: flex;
-  gap: 16px;
+  gap: 12px;
   align-items: center;
   color: var(--quiet);
   font-weight: 600;
@@ -216,11 +228,26 @@ input::placeholder {
 }
 .list-title:after {
   content: "";
-  height: 6px;
+  height: 1px;
   flex: 1;
-  background:
-    url(/rig/slashes.svg) no-repeat 97% center,
-    linear-gradient(var(--line), var(--line)) no-repeat center / 100% 1px;
+  background: var(--line);
+}
+.list-title button {
+  order: 1;
+  width: 28px;
+  height: 22px;
+  font-size: 18px;
+  line-height: 20px;
+  font-weight: 500;
+  border-radius: 5px;
+  background: linear-gradient(#303f50, #222e3c);
+  box-shadow:
+    inset 0 0 0 1px #536579,
+    0 2px 2px #03050988;
+  color: var(--brass);
+}
+.list-title button:active {
+  transform: translateY(1px);
 }
 .skill-list,
 .results,
@@ -257,7 +284,7 @@ input::placeholder {
 .update {
   display: grid;
   grid-template-rows: 32px 24px;
-  grid-template-columns: minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   font-size: 13px;
   margin-top: 8px;
@@ -270,8 +297,26 @@ input::placeholder {
   width: 100%;
   height: 32px;
   padding: 0 8px;
+  white-space: nowrap;
+}
+.update .settings-trigger {
+  min-width: 48px;
+  position: relative;
+  justify-content: center;
+  margin-left: 8px;
+  width: auto;
+  color: var(--text);
+}
+.update .settings-trigger:before {
+  content: "";
+  position: absolute;
+  left: 0;
+  width: 1px;
+  height: 14px;
+  background: var(--line);
 }
 .update-result {
+  grid-column: 1 / -1;
   color: var(--brass);
   font-size: 12px;
   padding: 0 8px;
@@ -407,6 +452,31 @@ main:has(+ .history) {
   min-height: 0;
   overflow: hidden;
   box-shadow: inset 10px 0 20px #03050933;
+}
+.draft-editor {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+.draft-editor .editor {
+  min-width: 0;
+}
+.editor .empty-skill-body {
+  position: relative;
+}
+.editor .empty-skill-body:after {
+  content: var(--body-hint);
+  position: absolute;
+  left: 20px;
+  top: 0;
+  pointer-events: none;
+  color: var(--quiet);
+}
+.draft-error {
+  padding: 8px 24px;
+  color: var(--brass);
+  background: #302a22;
+  font-size: 13px;
 }
 .editor .cm-editor {
   height: 100%;

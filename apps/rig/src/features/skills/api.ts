@@ -29,6 +29,10 @@ export const versionKey = (name: string, id: string) =>
 
 export const api = {
   list: () => invoke<Skill[]>('list_skills'),
+  create: (name: string, content: string) =>
+    invoke<Installed>('create_skill', { name, content }),
+  trash: (name: string, expectedRevision: string) =>
+    invoke<void>('trash_skill', { name, expectedRevision }),
   read: (name: string) => invoke<DocumentFile>('read_skill_document', { name }),
   save: (
     name: string,

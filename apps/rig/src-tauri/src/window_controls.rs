@@ -13,12 +13,22 @@ use objc2_app_kit::{
 use objc2_foundation::{NSNotification, NSNotificationCenter, NSPoint};
 use std::{
     ptr::NonNull,
-    sync::{
-        atomic::{AtomicBool, Ordering},
-        Arc,
-    },
+    sync::atomic::{AtomicBool, Ordering},
 };
 use tauri::Manager;
+
+#[derive(Default)]
+pub struct Layout {
+    compact: AtomicBool,
+    queued: AtomicBool,
+}
+
+pub fn set_compact(app: &tauri::AppHandle, compact: bool) {
+    let layout = app.state::<Layout>();
+    if layout.compact.swap(compact, Ordering::Relaxed) != compact {
+        schedule(app);
+    }
+}
 
 pub struct Observers(Vec<Retained<ProtocolObject<dyn NSObjectProtocol>>>);
 
@@ -45,10 +55,9 @@ pub fn watch(app: &tauri::AppHandle) -> Option<Observers> {
     let container = unsafe { close.superview()?.superview()? };
     close.setPostsFrameChangedNotifications(true);
     container.setPostsFrameChangedNotifications(true);
-    let queued = Arc::new(AtomicBool::new(false));
-    schedule(app, &queued);
+    schedule(app);
     let app = app.clone();
-    let callback = RcBlock::new(move |_: NonNull<NSNotification>| schedule(&app, &queued));
+    let callback = RcBlock::new(move |_: NonNull<NSNotification>| schedule(&app));
     let center = NSNotificationCenter::defaultCenter();
     // SAFETY: Each notification is scoped to its AppKit sender. The block
     // captures only thread-safe handles and defers UI work to the main queue.
@@ -72,16 +81,15 @@ pub fn watch(app: &tauri::AppHandle) -> Option<Observers> {
     Some(Observers(tokens.into()))
 }
 
-fn schedule(app: &tauri::AppHandle, queued: &Arc<AtomicBool>) {
-    if queued.swap(true, Ordering::Relaxed) {
+fn schedule(app: &tauri::AppHandle) {
+    if app.state::<Layout>().queued.swap(true, Ordering::Relaxed) {
         return;
     }
-    let queued = queued.clone();
     let app = app.clone();
     DispatchQueue::main().exec_async(move || {
         align(&app);
         // Ignore synchronous notifications from our own frame changes.
-        queued.store(false, Ordering::Relaxed);
+        app.state::<Layout>().queued.store(false, Ordering::Relaxed);
     });
 }
 
@@ -102,19 +110,26 @@ fn align(app: &tauri::AppHandle) -> Option<()> {
         window.standardWindowButton(NSWindowButton::MiniaturizeButton)?,
         window.standardWindowButton(NSWindowButton::ZoomButton)?,
     ];
-    let y = window.frame().size.height - 32.0;
+    // The document toolbar starts below the 9pt window inset and 1pt frame.
+    let center_y = if app.state::<Layout>().compact.load(Ordering::Relaxed) {
+        42.0
+    } else {
+        32.0
+    };
+    let y = window.frame().size.height - center_y;
     // SAFETY: The controls are retained and their view hierarchy is read
     // synchronously on the main thread. A missing title bar is a no-op.
     let parent = unsafe { buttons[0].superview()? };
     // Keep the buttons inside their native hit-test area if AppKit also
     // reverted the title bar to its compact height.
-    if parent.bounds().size.height < 40.0 {
+    let height = center_y + 16.0;
+    if parent.bounds().size.height != height {
         // SAFETY: As above, the retained parent stays alive on this thread.
         let container = unsafe { parent.superview()? };
         let mut frame = container.frame();
-        if frame.size.height < 48.0 {
-            frame.origin.y += frame.size.height - 48.0;
-            frame.size.height = 48.0;
+        if frame.size.height != height {
+            frame.origin.y += frame.size.height - height;
+            frame.size.height = height;
             container.setFrame(frame);
             container.layoutSubtreeIfNeeded();
         }

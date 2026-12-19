@@ -1,6 +1,7 @@
 import { history, historyKeymap, standardKeymap } from '@codemirror/commands';
 import { Compartment, EditorState } from '@codemirror/state';
 import {
+  Decoration,
   EditorView,
   highlightActiveLine,
   highlightActiveLineGutter,
@@ -8,7 +9,22 @@ import {
   lineNumbers,
 } from '@codemirror/view';
 import { memo, useLayoutEffect, useRef } from 'react';
+import { type NewSkillDraft, template } from '../newSkillDraft';
 import type { DocumentSession } from '../skillDocumentSession';
+
+const bodyHint = EditorView.decorations.compute(['doc'], state => {
+  const doc = state.doc;
+  if (
+    doc.lines !== 6 ||
+    doc.line(4).text !== '---' ||
+    doc.line(5).length ||
+    doc.line(6).length
+  )
+    return Decoration.none;
+  return Decoration.set([
+    Decoration.line({ class: 'empty-skill-body' }).range(doc.length),
+  ]);
+});
 
 const editing = (busy: boolean) => [
   EditorState.readOnly.of(busy),
@@ -18,14 +34,15 @@ const editing = (busy: boolean) => [
 export const SkillDocumentEditor = memo(function SkillDocumentEditor({
   session,
 }: {
-  session: DocumentSession;
+  session: DocumentSession | NewSkillDraft;
 }) {
   const host = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const parent = host.current;
     if (!parent) return;
     const mode = new Compartment();
-    let busy = session.isBusy();
+    const file = 'subscribe' in session ? session : undefined;
+    let busy = file?.isBusy() ?? false;
     let content = session.getText();
 
     // The native caret, line backgrounds and gutter share one scroll surface.
@@ -33,6 +50,7 @@ export const SkillDocumentEditor = memo(function SkillDocumentEditor({
     const extensions = [
       EditorView.darkTheme.of(true),
       lineNumbers(),
+      file ? [] : bodyHint,
       highlightActiveLine(),
       highlightActiveLineGutter(),
       history(),
@@ -56,13 +74,13 @@ export const SkillDocumentEditor = memo(function SkillDocumentEditor({
       }),
       EditorView.domEventHandlers({
         compositionstart() {
-          session.compose(true);
+          file?.compose(true);
         },
         compositionend() {
-          session.compose(false);
+          file?.compose(false);
         },
         blur() {
-          session.compose(false);
+          file?.compose(false);
           void session.flush();
         },
       }),
@@ -89,10 +107,20 @@ export const SkillDocumentEditor = memo(function SkillDocumentEditor({
         extensions: [extensions, mode.of(editing(busy))],
       });
     const view = new EditorView({ parent, state: state() });
-    const unsubscribe = session.subscribe(() => {
+    if (!file) {
+      const start =
+        content === template ? content.indexOf('name: ') + 6 : content.length;
+      view.dispatch({ selection: { anchor: start }, scrollIntoView: true });
+      view.focus();
+      return () => {
+        session.flush();
+        view.destroy();
+      };
+    }
+    const unsubscribe = file.subscribe(() => {
       const next = session.getText();
       const wasBusy = busy;
-      busy = session.isBusy();
+      busy = file.isBusy();
       if (next !== content) {
         // A reload or restore replaces the document and its undo stack.
         content = next;
@@ -104,7 +132,7 @@ export const SkillDocumentEditor = memo(function SkillDocumentEditor({
     return () => {
       unsubscribe();
       view.destroy();
-      session.compose(false);
+      file.compose(false);
     };
   }, [session]);
   return <div className='editor' ref={host} />;

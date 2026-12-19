@@ -27,6 +27,24 @@ fn conflict() -> super::Error {
     error("conflict", "The file has changed. Reload it before saving.")
 }
 impl Library {
+    // Serialize with saves and restores. Resolve the folder from a verified
+    // local document, never a path supplied by the webview.
+    pub fn trash(
+        &self,
+        name: &str,
+        expected: &str,
+        move_to_trash: impl FnOnce(&std::path::Path) -> Result<()>,
+    ) -> Result<()> {
+        let mut edits = self.writes.lock().map_err(|_| error("io", "Write lock"))?;
+        let doc = self.read(name)?;
+        if doc.receipt.revision != expected || self.file(name)? != doc.path {
+            return Err(conflict());
+        }
+        move_to_trash(doc.path.parent().ok_or_else(conflict)?)?;
+        edits.remove(name);
+        Ok(())
+    }
+
     pub fn read(&self, name: &str) -> Result<Document> {
         let path = self.file(name)?;
         let mut f = fs::File::open(&path)?;

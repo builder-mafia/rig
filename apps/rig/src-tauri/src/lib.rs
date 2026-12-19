@@ -81,6 +81,14 @@ async fn editor_ready(app: tauri::AppHandle, locale: String) -> Result<(), Strin
 }
 
 #[tauri::command]
+fn set_compact_header(app: tauri::AppHandle, compact: bool) {
+    #[cfg(target_os = "macos")]
+    window_controls::set_compact(&app, compact);
+    #[cfg(not(target_os = "macos"))]
+    let _ = (app, compact);
+}
+
+#[tauri::command]
 fn finish_quit(app: tauri::AppHandle, quit: bool) {
     if quit {
         app.exit(0);
@@ -92,7 +100,7 @@ fn finish_quit(app: tauri::AppHandle, quit: bool) {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    let mut builder = tauri::Builder::default()
+    let builder = tauri::Builder::default()
         .manage(EditorReady::default())
         .on_menu_event(|app, event| {
             if event.id() == CHECK_FOR_UPDATES_MENU_ID {
@@ -108,9 +116,7 @@ pub fn run() {
         );
 
     #[cfg(debug_assertions)]
-    {
-        builder = builder.plugin(tauri_plugin_mcp_bridge::init());
-    }
+    let builder = builder.plugin(tauri_plugin_mcp_bridge::init());
 
     let app = builder
         .setup(|app| {
@@ -122,16 +128,21 @@ pub fn run() {
             app.manage(update::state::PendingUpdate(Mutex::new(None)));
 
             #[cfg(target_os = "macos")]
+            app.manage(window_controls::Layout::default());
+            #[cfg(target_os = "macos")]
             setup_macos_menu(app.handle(), false)?;
 
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
             editor_ready,
+            set_compact_header,
             finish_quit,
             update::commands::fetch_update,
             update::commands::install_update,
             skills::commands::list_skills,
+            skills::commands::create_skill,
+            skills::commands::trash_skill,
             skills::commands::read_skill_document,
             skills::commands::save_skill_document,
             skills::commands::list_skill_versions,
