@@ -1,4 +1,12 @@
-import { memo, useEffect, useRef, useState } from 'react';
+import {
+  memo,
+  type KeyboardEvent as ReactKeyboardEvent,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react';
 import { useText } from '@/lib/translations';
 import type { Skill } from '../api';
 import { Icon } from './Controls';
@@ -8,20 +16,24 @@ const BUFFER = 4;
 const SkillRow = memo(function SkillRow({
   name,
   current,
-  top,
+  index,
+  onNavigate,
   onSelect,
 }: {
   name: string;
   current: boolean;
-  top: number;
+  index: number;
+  onNavigate: (e: ReactKeyboardEvent<HTMLButtonElement>, index: number) => void;
   onSelect: (name: string) => void;
 }) {
   return (
     <button
+      type='button'
       className='cap skill'
       aria-current={current}
       title={name}
-      style={{ top }}
+      style={{ top: index * STEP }}
+      onKeyDown={e => onNavigate(e, index)}
       onClick={() => onSelect(name)}
     >
       <span>{name}</span>
@@ -39,29 +51,32 @@ const Rows = memo(function Rows({
 }) {
   const container = useRef<HTMLDivElement>(null);
   const [range, setRange] = useState({ start: 0, count: 24 });
-  useEffect(() => {
-    const box = container.current!;
-    const measure = () => {
-      const start = Math.max(0, Math.floor(box.scrollTop / STEP) - BUFFER);
-      const count =
-        Math.ceil((box.clientHeight || 700) / STEP) + 2 * BUFFER + 1;
-      setRange(old =>
-        old.start === start && old.count === count ? old : { start, count },
-      );
-    };
+  const measure = useCallback(() => {
+    const box = container.current;
+    if (!box) return;
+    const start = Math.max(0, Math.floor(box.scrollTop / STEP) - BUFFER);
+    const count = Math.ceil((box.clientHeight || 700) / STEP) + 2 * BUFFER + 1;
+    setRange(old =>
+      old.start === start && old.count === count ? old : { start, count },
+    );
+  }, []);
+  useLayoutEffect(() => {
+    const box = container.current;
+    if (!box) return;
     const observer =
       typeof ResizeObserver !== 'undefined'
         ? new ResizeObserver(measure)
         : null;
     observer?.observe(box);
-    box.addEventListener('scroll', measure);
+    box.addEventListener('scroll', measure, { passive: true });
     return () => {
       box.removeEventListener('scroll', measure);
       observer?.disconnect();
     };
-  }, []);
-  useEffect(() => {
-    const box = container.current!;
+  }, [measure]);
+  useLayoutEffect(() => {
+    const box = container.current;
+    if (!box) return;
     const i = items.findIndex(s => s.name === selected);
     if (i < 0) box.scrollTop = 0;
     else if (
@@ -69,41 +84,42 @@ const Rows = memo(function Rows({
       (i + 1) * STEP > box.scrollTop + box.clientHeight
     )
       box.scrollTop = Math.max(0, i * STEP - box.clientHeight / 2);
-  }, [items, selected]);
+    measure();
+  }, [items, selected, measure]);
+  const onNavigate = useCallback(
+    (e: ReactKeyboardEvent<HTMLButtonElement>, index: number) => {
+      const next =
+        e.key === 'ArrowDown'
+          ? index + 1
+          : e.key === 'ArrowUp'
+            ? index - 1
+            : e.key === 'Home'
+              ? 0
+              : e.key === 'End'
+                ? items.length - 1
+                : -1;
+      if (!items[next]) return;
+      e.preventDefault();
+      onSelect(items[next].name);
+      requestAnimationFrame(() =>
+        container.current
+          ?.querySelector<HTMLButtonElement>('[aria-current=true]')
+          ?.focus(),
+      );
+    },
+    [items, onSelect],
+  );
   const start = Math.min(range.start, Math.max(0, items.length - range.count));
   return (
-    <div
-      ref={container}
-      className='skill-list'
-      onKeyDown={e => {
-        const index = items.findIndex(s => s.name === selected);
-        const next =
-          e.key === 'ArrowDown'
-            ? index + 1
-            : e.key === 'ArrowUp'
-              ? index - 1
-              : e.key === 'Home'
-                ? 0
-                : e.key === 'End'
-                  ? items.length - 1
-                  : -1;
-        if (!items[next]) return;
-        e.preventDefault();
-        onSelect(items[next].name);
-        requestAnimationFrame(() =>
-          container.current
-            ?.querySelector<HTMLButtonElement>('[aria-current=true]')
-            ?.focus(),
-        );
-      }}
-    >
+    <div ref={container} className='skill-list'>
       <div style={{ height: items.length * STEP }}>
         {items.slice(start, start + range.count).map(({ name }, i) => (
           <SkillRow
             key={name}
             name={name}
             current={name === selected}
-            top={(start + i) * STEP}
+            index={start + i}
+            onNavigate={onNavigate}
             onSelect={onSelect}
           />
         ))}
@@ -155,9 +171,6 @@ export const SkillList = memo(function SkillList({
               onSelect(items[0].name);
           }}
         />
-        <kbd>
-          <Icon name='command' size={14} />F
-        </kbd>
       </label>
       <div className='list-title'>{t('스킬', 'Skills')}</div>
       {items.length ? (

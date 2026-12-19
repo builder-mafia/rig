@@ -3,6 +3,7 @@
 
 :root {
   color-scheme: dark;
+  overscroll-behavior: none;
   --ink: #eef4fa;
   --text: #d1dbe5;
   --muted: #b1bfce;
@@ -76,8 +77,7 @@ button:enabled:active {
   color: white;
 }
 code,
-pre,
-kbd {
+pre {
   font-family: var(--mono);
 }
 [hidden] {
@@ -140,7 +140,7 @@ main,
   flex: none;
 }
 .side-top {
-  margin: -4px 0 13px -4px;
+  margin-bottom: 9px;
 }
 .side-top button,
 .compact button {
@@ -149,6 +149,7 @@ main,
   display: grid;
   place-items: center;
 }
+/* Keep the native button area centered at (57, 32) in both sidebar modes. */
 .traffic {
   display: flex;
   pointer-events: none;
@@ -156,7 +157,6 @@ main,
   height: 28px;
   align-items: center;
   justify-content: center;
-  background: url(/rig/traffic-recess.svg);
 }
 .rig:not(.native) .traffic:after {
   content: "";
@@ -167,13 +167,11 @@ main,
 .compact {
   position: absolute;
   z-index: 3;
-  top: 6px;
-  left: 15px;
+  top: 9px;
+  left: 18px;
   gap: 6px;
 }
-.compact .traffic {
-  background: none;
-}
+
 .wide main .toolbar {
   padding-left: 128px;
 }
@@ -206,16 +204,6 @@ main,
 input::placeholder {
   color: var(--quiet);
 }
-kbd {
-  display: flex;
-  font: 500 11px var(--mono);
-  align-items: center;
-  background: linear-gradient(#435262, #222d39);
-  border-radius: 3px;
-  padding: 3px 5px;
-  gap: 1px;
-  color: var(--muted);
-}
 .list-title {
   margin: 20px 6px 8px;
   display: flex;
@@ -239,6 +227,7 @@ kbd {
   flex: 1;
   min-height: 0;
   overflow: auto;
+  overscroll-behavior: none;
   scrollbar-width: none;
 }
 .skill-list::-webkit-scrollbar,
@@ -265,6 +254,10 @@ kbd {
   border-top: 1px solid #364454;
 }
 .update {
+  display: grid;
+  grid-template-rows: 32px 24px;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: center;
   font-size: 13px;
   margin-top: 8px;
   color: var(--muted);
@@ -281,9 +274,10 @@ kbd {
   color: var(--brass);
   font-size: 12px;
   padding: 0 8px;
-  animation: unfold 0.22s ease-out;
+  animation: reveal 0.2s ease-out;
 }
 .update-result button {
+  height: 24px;
   padding: 0;
 }
 .update button:disabled .icon {
@@ -294,15 +288,10 @@ kbd {
     transform: rotate(360deg);
   }
 }
-@keyframes unfold {
+@keyframes reveal {
   from {
     opacity: 0;
-    transform: translateY(-5px);
-    max-height: 0;
-  }
-  to {
-    max-height: 40px;
-    opacity: 1;
+    transform: translateY(-4px);
   }
 }
 main,
@@ -414,63 +403,52 @@ main:has(+ .history) {
 }
 .editor {
   flex: 1;
-  position: relative;
+  min-height: 0;
   overflow: hidden;
   box-shadow: inset 10px 0 20px #03050933;
 }
-.editor textarea {
+.editor .cm-editor {
+  height: 100%;
+  outline: none;
+}
+.editor .cm-editor .cm-scroller {
+  overscroll-behavior: none;
+  font:
+    400 14px / 28px "Pretendard Variable",
+    sans-serif;
+}
+.editor .cm-editor .cm-content {
+  padding: 16px 0;
   user-select: text;
   -webkit-user-select: text;
-  position: absolute;
-  top: 0;
-  left: var(--gutter);
-  width: calc(100% - var(--gutter));
-  height: 100%;
-  resize: none;
-  display: block;
-  font:
-    400 14px / 27px "Pretendard Variable",
-    sans-serif;
-  letter-spacing: 0;
   caret-color: #ffe5ad;
-  padding: 18px 20px;
-  white-space: pre;
-  tab-size: 4;
 }
-.line-mark {
-  position: absolute;
-  left: 0;
-  right: 0;
-  height: 27px;
-  background: #302a22bf;
-  border-left: 2px solid var(--brass);
+.editor .cm-editor .cm-line {
+  padding: 0 20px;
 }
-.gutter {
-  width: var(--gutter);
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  border-right: 1px solid #222d39;
-  background: #080c1233;
+.editor .cm-editor .cm-gutters {
+  background: #0b1119;
   color: #8195a9;
-  pointer-events: none;
+  border-right: 1px solid #222d39;
 }
-.gutter pre,
-.gutter span {
-  width: 100%;
-  position: absolute;
-  text-align: right;
-  padding-right: 12px;
-  font: 400 12px / 27px var(--mono);
+.editor .cm-editor .cm-lineNumbers .cm-gutterElement {
+  min-width: 56px;
+  padding: 0 12px;
+  font: 400 12px / 28px var(--mono);
 }
-.gutter span {
+.editor .cm-editor .cm-activeLine {
+  background: #302a22bf;
+}
+.editor .cm-editor .cm-activeLineGutter {
   color: var(--brass);
   background: #26231f;
+  box-shadow: inset 2px 0 var(--brass);
 }
 .preview,
 .diff,
 .detail-body {
   overflow: auto;
+  overscroll-behavior: none;
   min-height: 0;
   user-select: text;
   -webkit-user-select: text;
@@ -498,6 +476,7 @@ main:has(+ .history) {
 .preview pre {
   padding: 16px;
   overflow: auto;
+  overscroll-behavior: none;
   background: var(--metal);
   border-radius: 5px;
 }

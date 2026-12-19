@@ -1,94 +1,111 @@
-import { useMemo, useState, useSyncExternalStore } from 'react';
+import { history, historyKeymap, standardKeymap } from '@codemirror/commands';
+import { Compartment, EditorState } from '@codemirror/state';
+import {
+  EditorView,
+  highlightActiveLine,
+  highlightActiveLineGutter,
+  keymap,
+  lineNumbers,
+} from '@codemirror/view';
+import { memo, useLayoutEffect, useRef } from 'react';
 import type { DocumentSession } from '../skillDocumentSession';
-import { useTextContent } from '../useSkillDocument';
 
-const LINE = 27;
-const TOP = 18;
-function onResize(notify: () => void) {
-  window.addEventListener('resize', notify);
-  return () => window.removeEventListener('resize', notify);
-}
-const visibleLines = () => Math.ceil(window.innerHeight / LINE) + 2;
+const editing = (busy: boolean) => [
+  EditorState.readOnly.of(busy),
+  EditorView.editable.of(!busy),
+];
 
-// Search for line breaks directly. Avoid allocating a string per line when
-// editing or dragging the selection through a large Markdown file.
-function breaks(text: string, end = text.length) {
-  let count = 0;
-  for (
-    let index = text.indexOf('\n');
-    index >= 0 && index < end;
-    index = text.indexOf('\n', index + 1)
-  )
-    count++;
-  return count;
-}
+export const SkillDocumentEditor = memo(function SkillDocumentEditor({
+  session,
+}: {
+  session: DocumentSession;
+}) {
+  const host = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const parent = host.current;
+    if (!parent) return;
+    const mode = new Compartment();
+    let busy = session.isBusy();
+    let content = session.getText();
 
-export function SkillDocumentEditor({ session }: { session: DocumentSession }) {
-  const text = useTextContent(session);
-  const busy = useSyncExternalStore(session.subscribe, session.isBusy);
-  const [line, setLine] = useState(0);
-  const [scroll, setScroll] = useState(0);
-  const lineCount = useMemo(() => 1 + breaks(text), [text]);
-  // The gutter is a single text node, windowed independently of the document size.
-  const viewport = useSyncExternalStore(onResize, visibleLines);
-  const start = Math.floor(scroll / LINE);
-  const count = Math.max(0, Math.min(lineCount - start, viewport));
-  const numbers = Array.from({ length: count }, (_, i) => start + i + 1).join(
-    '\n',
-  );
-  function caret(el: HTMLTextAreaElement) {
-    const offset =
-      el.selectionDirection === 'backward'
-        ? el.selectionStart
-        : el.selectionEnd;
-    setLine(breaks(el.value, offset));
-  }
-  return (
-    <div
-      className='editor'
-      style={
+    // The native caret, line backgrounds and gutter share one scroll surface.
+    // Only text changes cross the editor/session boundary.
+    const extensions = [
+      EditorView.darkTheme.of(true),
+      lineNumbers(),
+      highlightActiveLine(),
+      highlightActiveLineGutter(),
+      history(),
+      keymap.of([
         {
-          '--gutter': Math.max(56, String(lineCount).length * 8 + 24) + 'px',
-        } as React.CSSProperties
-      }
-    >
-      <div
-        className='line-mark'
-        style={{ top: TOP + line * LINE - scroll }}
-        aria-hidden
-      />
-      <div className='gutter' aria-hidden>
-        <pre style={{ top: TOP + start * LINE - scroll }}>{numbers}</pre>
-        <span style={{ top: TOP + line * LINE - scroll }}>{line + 1}</span>
-      </div>
-      <textarea
-        aria-label='SKILL.md'
-        value={text}
-        wrap='off'
-        spellCheck={false}
-        autoCapitalize='off'
-        autoCorrect='off'
-        autoComplete='off'
-        readOnly={busy}
-        onKeyDown={e => {
-          if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') {
-            e.preventDefault();
+          key: 'Mod-s',
+          run: () => {
             void session.flush();
-          }
-        }}
-        onSelect={e => caret(e.currentTarget)}
-        onCompositionStart={() => session.compose(true)}
-        onCompositionEnd={() => session.compose(false)}
-        onChange={e => {
-          session.edit(e.currentTarget.value);
-          caret(e.currentTarget);
-        }}
-        onBlur={() => {
+            return true;
+          },
+        },
+        ...historyKeymap,
+        ...standardKeymap,
+      ]),
+      EditorView.contentAttributes.of({
+        'aria-label': 'SKILL.md',
+        spellcheck: 'false',
+        autocapitalize: 'off',
+        autocorrect: 'off',
+        autocomplete: 'off',
+      }),
+      EditorView.domEventHandlers({
+        compositionstart() {
+          session.compose(true);
+        },
+        compositionend() {
+          session.compose(false);
+        },
+        blur() {
           session.compose(false);
           void session.flush();
-        }}
-        onScroll={e => setScroll(e.currentTarget.scrollTop)}
-      />
-    </div>
-  );
-}
+        },
+      }),
+      EditorView.updateListener.of(update => {
+        if (!update.docChanged) return;
+        // Reuse unchanged text instead of serializing every line per keystroke.
+        let next = '';
+        let offset = 0;
+        const previous =
+          content.length === update.startState.doc.length
+            ? content
+            : update.startState.doc.toString(); // Normalize CRLF on first edit.
+        update.changes.iterChanges((from, to, _from, _to, inserted) => {
+          next += previous.slice(offset, from) + inserted.toString();
+          offset = to;
+        });
+        content = next + previous.slice(offset);
+        session.edit(content);
+      }),
+    ];
+    const state = () =>
+      EditorState.create({
+        doc: content,
+        extensions: [extensions, mode.of(editing(busy))],
+      });
+    const view = new EditorView({ parent, state: state() });
+    const unsubscribe = session.subscribe(() => {
+      const next = session.getText();
+      const wasBusy = busy;
+      busy = session.isBusy();
+      if (next !== content) {
+        // A reload or restore replaces the document and its undo stack.
+        content = next;
+        view.setState(state());
+      } else if (busy !== wasBusy) {
+        view.dispatch({ effects: mode.reconfigure(editing(busy)) });
+      }
+    });
+    return () => {
+      unsubscribe();
+      view.destroy();
+      session.compose(false);
+    };
+  }, [session]);
+  return <div className='editor' ref={host} />;
+});

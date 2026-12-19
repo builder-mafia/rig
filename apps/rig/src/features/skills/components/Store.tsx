@@ -1,23 +1,52 @@
-import { splitSkillMarkdown } from '../markdown';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
-import type { Documents } from '../skillDocumentSession';
 import { useText } from '@/lib/translations';
 import {
   api,
   codeOf,
-  libraryKey,
   type Listing,
-  type Skill,
+  libraryKey,
   type Preview,
+  type Skill,
 } from '../api';
-import { Icon, Message, KeyButton, External, notify } from './Controls';
+import { splitSkillMarkdown } from '../markdown';
+import type { Documents } from '../skillDocumentSession';
+import { External, Icon, KeyButton, Message, notify } from './Controls';
 
 const count = new Intl.NumberFormat('en', {
   notation: 'compact',
   maximumFractionDigits: 1,
 });
 const cacheTime = 300_000;
+const categories = [
+  { query: 'design', ko: '디자인', en: 'Design' },
+  { query: 'writing', ko: '글쓰기', en: 'Writing' },
+  { query: 'document', ko: '문서', en: 'Documents' },
+  { query: 'video', ko: '영상', en: 'Video' },
+  { query: 'marketing', ko: '마케팅', en: 'Marketing' },
+  { query: 'productivity', ko: '생산성', en: 'Productivity' },
+  { query: 'automation', ko: '자동화', en: 'Automation' },
+  { query: 'agents', ko: 'AI 에이전트', en: 'AI agents' },
+  { query: 'frontend', ko: '프론트엔드', en: 'Frontend' },
+  { query: 'backend', ko: '백엔드', en: 'Backend' },
+  { query: 'mobile', ko: '모바일', en: 'Mobile' },
+  { query: 'data', ko: '데이터', en: 'Data' },
+  { query: 'testing', ko: '테스트', en: 'Testing' },
+  { query: 'devops', ko: 'DevOps', en: 'DevOps' },
+];
+
+// Keep every source in the query cache for direct searches. In category
+// browsing, show one popular source per skill instead of a run of forks.
+function distinctSkills(listings: Listing[]) {
+  const bySlug = new Map<string, Listing>();
+  for (const skill of listings) {
+    const previous = bySlug.get(skill.slug);
+    if (!previous || previous.installs < skill.installs)
+      bySlug.set(skill.slug, skill);
+  }
+  return Array.from(bySlug.values());
+}
+
 function summary(markdown: string) {
   const { metadata, body } = splitSkillMarkdown(markdown);
   const description = metadata
@@ -68,7 +97,7 @@ function Details({ preview, listing }: { preview: Preview; listing: Listing }) {
       <div className='excerpt'>
         <div className='title-row'>
           SKILL.md
-          <button onClick={() => setFull(!full)}>
+          <button type='button' onClick={() => setFull(!full)}>
             {full
               ? t('접기', 'Collapse')
               : t('원본 전체 보기', 'View full source')}
@@ -136,6 +165,7 @@ export default function Store({
   const t = useText();
   const [search, setSearch] = useState('');
   const [query, setQuery] = useState('');
+  const [category, setCategory] = useState(categories[0]);
   const [active, setActive] = useState<Listing>();
   const term = search.trim().toLowerCase();
   useEffect(() => {
@@ -146,14 +176,18 @@ export default function Store({
     }, 300);
     return () => clearTimeout(timer);
   }, [term, query]);
-  const q = query || 'design';
+  const q = query || category.query;
   const results = useQuery({
     queryKey: ['store', q],
     queryFn: () => api.search(q),
     enabled: q.length >= 2,
     staleTime: cacheTime,
+    select: query ? undefined : distinctSkills,
   });
-  const current = active ?? results.data?.[0];
+  const current =
+    results.data?.find(
+      s => s.slug === active?.slug && s.source === active.source,
+    ) ?? results.data?.[0];
   const preview = useQuery({
     queryKey: ['preview', current?.source, current?.slug],
     queryFn: () => api.preview(current!),
@@ -212,6 +246,28 @@ export default function Store({
           <KeyButton icon='close' label={t('닫기', 'Close')} onClick={close} />
         </div>
       </header>
+      <nav
+        className='categories'
+        aria-label={t('스킬 카테고리', 'Skill categories')}
+      >
+        {categories.map(item => (
+          <button
+            type='button'
+            key={item.query}
+            disabled={install.isPending}
+            aria-pressed={!term && item === category}
+            onClick={() => {
+              if (item === category && !term && !query) return;
+              setCategory(item);
+              setSearch('');
+              setQuery('');
+              setActive(undefined);
+            }}
+          >
+            {t(item.ko, item.en)}
+          </button>
+        ))}
+      </nav>
       <div className='store-layout'>
         <section className='catalog'>
           <label className='search'>
@@ -219,8 +275,21 @@ export default function Store({
             <input
               type='search'
               maxLength={120}
+              disabled={install.isPending}
               value={search}
               onChange={e => setSearch(e.target.value)}
+              onKeyDown={e => {
+                if (
+                  e.key === 'Escape' &&
+                  search &&
+                  !e.nativeEvent.isComposing
+                ) {
+                  e.preventDefault();
+                  setSearch('');
+                  setQuery('');
+                  setActive(undefined);
+                }
+              }}
               placeholder={t(
                 '스킬 이름이나 설명으로 검색',
                 'Search by skill or description',
@@ -229,9 +298,10 @@ export default function Store({
           </label>
           <div className='title-row'>
             <span>
-              {query
-                ? t('검색 결과', 'Results')
-                : t('디자인 인기 스킬', 'Popular design skills')}
+              {term ? t('검색 결과', 'Results') : t(category.ko, category.en)}
+              {!loading && results.data && (
+                <span className='result-count'>{results.data.length}</span>
+              )}
             </span>
             {t('누적 설치', 'Installs')}
           </div>
@@ -251,10 +321,12 @@ export default function Store({
           ) : !results.data?.length ? (
             <Message>{t('검색 결과가 없어요.', 'No results.')}</Message>
           ) : (
-            <div className='results' key={q}>
+            <div className='results' key={query ? 'search:' + q : q}>
               {results.data.map(s => (
                 <button
+                  type='button'
                   key={s.source + '/' + s.slug}
+                  title={s.slug + ' · ' + s.source}
                   className='cap result'
                   disabled={install.isPending}
                   aria-current={
@@ -292,6 +364,7 @@ export default function Store({
                   <code>~/.agents/skills/{current.slug}/</code>
                 </div>
                 <button
+                  type='button'
                   className='install'
                   disabled={install.isPending || preview.isFetching}
                   onClick={() => {

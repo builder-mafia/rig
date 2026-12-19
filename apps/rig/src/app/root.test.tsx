@@ -1,3 +1,4 @@
+import { QueryClientProvider } from '@tanstack/react-query';
 import {
   cleanup,
   fireEvent,
@@ -5,12 +6,16 @@ import {
   screen,
   waitFor,
 } from '@testing-library/react';
-import { QueryClientProvider } from '@tanstack/react-query';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { createQueryClient } from '@/lib/queryClient';
-import { api } from '@/features/skills/api';
-import { Rig } from './root';
 import { Toaster } from 'sonner';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { api } from '@/features/skills/api';
+import {
+  editorView,
+  findEditor,
+  replaceText,
+} from '@/features/skills/editorTestUtils';
+import { createQueryClient } from '@/lib/queryClient';
+import { Rig } from './root';
 
 vi.mock('@/features/skills/components/SkillDiff', () => ({
   default: ({ split }: { split: boolean }) => (
@@ -55,7 +60,7 @@ async function open() {
       <Toaster />
     </QueryClientProvider>,
   );
-  await screen.findByDisplayValue('# one');
+  await findEditor('# one');
 }
 const click = async (name: string) =>
   fireEvent.click(await screen.findByRole('button', { name }));
@@ -82,7 +87,7 @@ it('opens history lazily, compares read-only, switches layout locally, and resto
     screen.getByRole('dialog').querySelector('strong')?.textContent,
   ).toContain('2:16');
   await click('복원');
-  await screen.findByDisplayValue('# restored');
+  await findEditor('# restored');
   expect(api.restore).toHaveBeenCalledWith('one', 'first', '1');
   expect(api.list).toHaveBeenCalledTimes(1);
 });
@@ -105,7 +110,7 @@ it('uses a reviewed package and a non-interactive Sonner toast without a rescan'
   await open();
   await click('스킬 둘러보기');
   await click('내 Mac에 설치');
-  await screen.findByDisplayValue('# demo');
+  await findEditor('# demo');
   expect(api.read).toHaveBeenCalledTimes(1);
   const notice = await screen.findByText('스킬을 설치했어요.');
   expect(notice.closest('button')).toBeNull();
@@ -141,9 +146,9 @@ it('flushes an outstanding edit before requesting the history once', async () =>
     historyChanged: true,
   });
   await open();
-  const editor = screen.getByLabelText('SKILL.md');
-  fireEvent.change(editor, { target: { value: 'edited' } });
-  fireEvent.blur(editor);
+  const editor = editorView();
+  replaceText(editor, 'edited');
+  fireEvent.blur(editor.contentDOM);
   await click('변경 기록');
   await screen.findByText(/2:16/);
   expect(api.save).toHaveBeenCalledTimes(1);
@@ -168,9 +173,7 @@ it('toggles between preview and editing without reopening the file', async () =>
   );
   expect(screen.queryByText(/metadata/)).toBeNull();
   await click('편집으로 돌아가기');
-  expect(
-    ((await screen.findByLabelText('SKILL.md')) as HTMLTextAreaElement).value,
-  ).toBe(content);
+  await findEditor(content);
   expect(api.read).toHaveBeenCalledTimes(1);
 });
 
@@ -187,4 +190,41 @@ it('debounces store searches and skips single character queries', async () => {
     fireEvent.change(search, { target: { value } });
   await waitFor(() => expect(api.search).toHaveBeenCalledWith('web design'));
   expect(api.search).toHaveBeenCalledTimes(2);
+});
+
+it('loads only the chosen category, reuses results, and preserves all sources in search', async () => {
+  vi.spyOn(api, 'search').mockImplementation(async query => [
+    { slug: query + '-skill', source: 'one/repo', installs: 10 },
+    { slug: query + '-skill', source: 'two/repo', installs: 90 },
+  ]);
+  vi.spyOn(api, 'preview').mockImplementation(async ({ slug, source }) => ({
+    token: source + '/' + slug,
+    markdown: '# ' + slug,
+    files: ['SKILL.md'],
+    audits: [],
+  }));
+  await open();
+  await click('스킬 둘러보기');
+  await screen.findByRole('heading', { name: 'design-skill' });
+  expect(
+    screen.getByRole('navigation', { name: '스킬 카테고리' }).children,
+  ).toHaveLength(14);
+  expect(api.search).toHaveBeenCalledTimes(1);
+  expect(vi.mocked(api.preview).mock.calls[0][0].source).toBe('two/repo');
+  await click('글쓰기');
+  await screen.findByRole('heading', { name: 'writing-skill' });
+  expect(screen.queryByRole('heading', { name: 'design-skill' })).toBeNull();
+  await click('디자인');
+  await screen.findByRole('heading', { name: 'design-skill' });
+  expect(document.querySelectorAll('.result')).toHaveLength(1);
+  const search = screen.getByRole('searchbox');
+  fireEvent.change(search, { target: { value: 'design' } });
+  await waitFor(() =>
+    expect(document.querySelectorAll('.result')).toHaveLength(2),
+  );
+  await screen.findByRole('heading', { name: 'design-skill' });
+  fireEvent.keyDown(search, { key: 'Escape' });
+  expect(document.querySelectorAll('.result')).toHaveLength(1);
+  expect(vi.mocked(api.search).mock.calls).toEqual([['design'], ['writing']]);
+  expect(api.preview).toHaveBeenCalledTimes(3);
 });
