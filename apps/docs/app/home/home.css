@@ -614,6 +614,9 @@ body:has(.rig-home) {
   font-weight: 700;
   letter-spacing: -0.02em;
 }
+.features p {
+  text-wrap: balance;
+}
 .features p,
 .faq p {
   font-size: 16px;

@@ -22,26 +22,23 @@ export const home: Record<Locale, HomeCopy> = {
     takeaway: 'AI가 일하는 방식은 이제 내가 정해요.',
     facts: [
       ['오픈 소스', 'GPL-3.0'],
-      ['로컬 저장', '내 Mac에서 편집'],
-      ['마크다운', 'SKILL.md'],
+      ['저장 위치', '내 Mac'],
+      ['스킬 파일', 'SKILL.md'],
       ['무료', '가입 없이 사용'],
     ],
     features: [
+      ['스킬 찾기', '요즘 인기 있는 스킬을 둘러보고 설치할 수 있어요.'],
       [
-        '스킬 찾기',
-        'skills.sh에서 필요한 스킬을 검색하세요. 원문과 함께 설치할 파일을 확인한 뒤 내 Mac에 추가할 수 있어요.',
+        '스킬 수정하기',
+        'AI에게 자주 하는 요청을 스킬에 적으면 자동으로 저장돼요.',
       ],
       [
-        '지침 편집',
-        '“요약은 세 문장으로”처럼 매번 덧붙이던 조건을 적어두세요. 입력한 내용은 자동으로 저장돼요.',
+        '변경 기록 보기',
+        '바뀐 내용을 비교하고 이전 버전으로 돌아갈 수 있어요.',
       ],
       [
-        '변경 비교와 복원',
-        '마지막으로 잘 작동했던 버전과 지금의 지침을 나란히 비교하세요. 기록에 남은 버전으로 돌아갈 수 있어요.',
-      ],
-      [
-        '스킬 공유',
-        '다듬은 지침을 마크다운으로 복사하세요. 동료가 AI에게 바로 건넬 수 있는 설치 요청 문구도 복사할 수 있어요.',
+        '스킬 공유하기',
+        '스킬과 설치 방법을 함께 복사해 동료에게 보낼 수 있어요.',
       ],
     ],
     questions: [
@@ -81,26 +78,17 @@ export const home: Record<Locale, HomeCopy> = {
     takeaway: 'You decide how your AI works.',
     facts: [
       ['Open source', 'GPL-3.0'],
-      ['Local first', 'On your Mac'],
-      ['Markdown', 'SKILL.md'],
-      ['Free', 'No account'],
+      ['Saved on', 'Your Mac'],
+      ['Skill file', 'SKILL.md'],
+      ['Free', 'No sign-up'],
     ],
     features: [
+      ['Find skills', 'Browse popular skills and install the ones you like.'],
+      ['Edit skills', 'Edit your AI’s instructions. Rig saves as you type.'],
+      ['View history', 'Compare changes and go back to an earlier version.'],
       [
-        'Discover skills',
-        'Search skills.sh for the job at hand. Read the instructions and see which files come with a skill before you install it.',
-      ],
-      [
-        'Edit instructions',
-        'Add the directions you keep repeating, like “Keep summaries to three sentences.” Rig saves your edits as you type.',
-      ],
-      [
-        'Compare and restore',
-        'Compare your current instructions with a version that worked well. Restore it without losing your latest edits.',
-      ],
-      [
-        'Share your skills',
-        'Copy the Markdown or share an install prompt that a teammate can give to their agent.',
+        'Share skills',
+        'Copy a skill and its setup steps to share with your team.',
       ],
     ],
     questions: [
