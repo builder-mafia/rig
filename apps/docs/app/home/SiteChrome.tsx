@@ -2,8 +2,10 @@ import { FaGithub } from 'react-icons/fa6';
 import { FiArrowUpRight } from 'react-icons/fi';
 import type { Locale } from '../i18n';
 import { LocaleSwitch } from './LocaleSwitch';
-import 'pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css';
-import '@fontsource/ibm-plex-mono/latin-500.css';
+import '@fontsource/space-mono/latin-400.css';
+import '@fontsource/space-mono/latin-700.css';
+import '@fontsource/nanum-gothic-coding/400.css';
+import '@fontsource/nanum-gothic-coding/700.css';
 import './home.css';
 
 const repository = 'https://github.com/builder-mafia/rig';

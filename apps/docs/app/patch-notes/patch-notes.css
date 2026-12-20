@@ -14,8 +14,8 @@
   border-bottom: 1px solid var(--edge);
   font-size: 48px;
   line-height: 60px;
-  font-weight: 720;
-  letter-spacing: -0.05em;
+  font-weight: 700;
+  letter-spacing: -0.02em;
 }
 .patch-notes h1::after {
   content: "";
@@ -53,7 +53,8 @@
   gap: 12px;
   padding: 0 16px;
   border-radius: 10px;
-  font: 500 15px / 20px var(--mono);
+  font-size: 15px;
+  line-height: 20px;
 }
 .versions a::before {
   content: "";
@@ -75,9 +76,7 @@
   padding: 0 8px;
   color: var(--brass);
   background: #443422;
-  font:
-    650 11px / 22px "Pretendard Variable",
-    sans-serif;
+  font: 700 11px / 22px var(--mono);
 }
 .rig-home .versions a:focus-visible {
   outline-offset: -2px;
@@ -112,11 +111,12 @@
 .release-meta {
   gap: 12px;
   font-size: 14px;
-  font-weight: 500;
   color: var(--muted);
 }
 .release-meta span {
-  font: 500 15px / 22px var(--mono);
+  flex: none;
+  font-size: 15px;
+  line-height: 22px;
   color: var(--brass);
 }
 .release-meta time {
@@ -125,6 +125,7 @@
   line-height: 12px;
 }
 .release-meta a {
+  flex: none;
   margin-left: auto;
   gap: 4px;
   font-size: 13px;
@@ -138,7 +139,7 @@
   font-size: 34px;
   line-height: 46px;
   font-weight: 700;
-  letter-spacing: -0.045em;
+  letter-spacing: -0.02em;
 }
 .release-diff {
   background: #101721;
@@ -159,7 +160,7 @@
 .release-diff code {
   color: #c8d1dc;
   margin-right: auto;
-  font: 500 13px / 20px var(--mono);
+  font: 400 13px / 20px var(--mono);
 }
 .release-diff :is(del, ins) {
   display: grid;
@@ -192,7 +193,7 @@
 .release h3 {
   gap: 8px;
   font-size: 17px;
-  font-weight: 680;
+  font-weight: 700;
   letter-spacing: -0.02em;
 }
 .release h3::before {
@@ -282,5 +283,15 @@
   }
   .rig-home.patch-notes footer {
     gap: 16px;
+  }
+}
+@media (max-width: 380px) {
+  .release-meta,
+  .release-meta a,
+  .release-meta span {
+    font-size: 12px;
+  }
+  .release-meta time {
+    font-size: 11px;
   }
 }

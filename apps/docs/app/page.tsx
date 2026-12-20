@@ -10,7 +10,7 @@ const symbols = [FiPackage, FiEdit3, FiGitPullRequest, FiShare2];
 
 export async function generateMetadata(): Promise<Metadata> {
   const data = home[await getRequestLocale()];
-  const description = data.description.join(' ');
+  const description = [...data.description, data.takeaway].join(' ');
   return {
     title: { absolute: data.title },
     description,
@@ -30,13 +30,17 @@ export default async function Home() {
           <Scene locale={locale} />
           <section className='pitch'>
             <h1>
-              {data.headline}
-              <span>.</span>
+              <span>{data.headline[0]}</span>{' '}
+              <span>
+                {data.headline[1]}
+                <span>?</span>
+              </span>
             </h1>
             <p>
               {data.description.map(line => (
                 <span key={line}>{line}</span>
               ))}
+              <strong>{data.takeaway}</strong>
             </p>
           </section>
           <Install locale={locale} />

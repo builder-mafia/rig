@@ -3,8 +3,9 @@ import type { Locale } from '../i18n';
 type Pair = readonly [string, string];
 type HomeCopy = {
   title: string;
-  headline: string;
+  headline: Pair;
   description: Pair;
+  takeaway: string;
   facts: Pair[];
   features: Pair[];
   questions: Pair[];
@@ -13,11 +14,12 @@ type HomeCopy = {
 export const home: Record<Locale, HomeCopy> = {
   ko: {
     title: 'Rig — Mac용 AI 스킬 편집기',
-    headline: 'AI가 싼 똥 치우기는 그만',
+    headline: ['AI에게 맡긴 일,', '왜 또 내가 고칠까요'],
     description: [
-      'AI는 요청에 맞는 스킬을 자동으로 읽고 일을 시작해요.',
-      'Rig에서 지침을 명확하게 다듬어 두면 매번 같은 부분을 고칠 일이 줄어요.',
+      'AI가 읽는 스킬 파일, 어디서 찾고 어떻게 고칠지 막막하죠?',
+      'Rig에서 스킬을 한눈에 보고, 지침을 고치고, 변경 기록까지 관리하세요.',
     ],
+    takeaway: 'AI가 일하는 방식은 이제 내가 정해요.',
     facts: [
       ['오픈 소스', 'GPL-3.0'],
       ['로컬 저장', '내 Mac에서 편집'],
@@ -71,11 +73,12 @@ export const home: Record<Locale, HomeCopy> = {
   },
   en: {
     title: 'Rig — An AI skill editor for Mac',
-    headline: 'Stop fixing AI slop',
+    headline: ['Why am I redoing', 'my AI’s work'],
     description: [
-      'Your agent reads the relevant skill before it starts.',
-      'Clarify the instructions in Rig to avoid the same mistakes.',
+      'It’s hard to steer AI when you can’t find or edit its skill files.',
+      'Use Rig to review your skills, edit instructions, and track changes.',
     ],
+    takeaway: 'You decide how your AI works.',
     facts: [
       ['Open source', 'GPL-3.0'],
       ['Local first', 'On your Mac'],
