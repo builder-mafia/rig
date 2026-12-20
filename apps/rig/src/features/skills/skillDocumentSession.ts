@@ -2,11 +2,14 @@ import type { QueryClient } from '@tanstack/react-query';
 import {
   api,
   codeOf,
-  versionsKey,
   type DocumentFile,
   type Installed,
+  libraryKey,
   type Receipt,
+  type Skill,
+  versionsKey,
 } from './api';
+import { NewSkillDraft } from './newSkillDraft';
 
 type Status =
   | 'loading'
@@ -220,6 +223,22 @@ export class DocumentSession {
     void this.flush();
     this.batch = undefined;
   }
+  async trash() {
+    if (
+      this.isBusy() ||
+      !this.base ||
+      !(await this.flush()) ||
+      this.pending ||
+      this.status === 'conflict'
+    )
+      throw new Error('Unresolved changes');
+    try {
+      await api.trash(this.name, this.base.revision);
+    } catch (error) {
+      if (codeOf(error) === 'conflict') this.publish('conflict');
+      throw error;
+    }
+  }
   async restore(id: string) {
     if (!this.base || !(await this.flush()) || this.pending)
       throw new Error('Busy');
@@ -240,6 +259,7 @@ export class DocumentSession {
 
 // Drafts survive navigation. Only clean, unsubscribed documents participate in eviction.
 export class Documents {
+  readonly newSkill = new NewSkillDraft();
   private sessions = new Map<string, DocumentSession>();
   constructor(private client: QueryClient) {}
   get(name: string) {
@@ -254,6 +274,27 @@ export class Documents {
     this.get(file.name).installed(file, content);
     this.trim();
   }
+  async add(file: Installed, content: string) {
+    this.seed(file, content);
+    const skill = { name: file.name, stamp: file.stamp };
+    await this.client.cancelQueries({ queryKey: libraryKey });
+    this.client.setQueryData<Skill[]>(libraryKey, old =>
+      [...(old ?? []).filter(s => s.name !== skill.name), skill].sort((a, b) =>
+        a.name < b.name ? -1 : 1,
+      ),
+    );
+  }
+  async trash(session: DocumentSession) {
+    await session.trash();
+    const { name } = session;
+    await this.client.cancelQueries({ queryKey: libraryKey });
+    this.sessions.delete(name);
+    this.client.removeQueries({ queryKey: versionsKey(name) });
+    this.client.removeQueries({ queryKey: ['version', name] });
+    this.client.setQueryData<Skill[]>(libraryKey, old =>
+      old?.filter(s => s.name !== name),
+    );
+  }
   private trim = () => {
     let size = 0;
     for (const s of this.sessions.values()) size += s.size;
@@ -266,15 +307,21 @@ export class Documents {
     }
   };
   flushAll = async () => {
+    this.newSkill.flush();
     const results = await Promise.all(
       Array.from(this.sessions.values(), s => s.flush()),
     );
     return results.every(Boolean) && !this.hasPending();
   };
   drafts() {
-    return Array.from(this.sessions.values())
+    const drafts = Array.from(this.sessions.values())
       .filter(s => s.pending)
       .map(s => ({ name: s.name, content: s.getText() }));
+    if (this.newSkill.pending)
+      drafts.push({ name: 'SKILL.md', content: this.newSkill.getText() });
+    return drafts;
   }
-  hasPending = () => Array.from(this.sessions.values()).some(s => s.pending);
+  hasPending = () =>
+    this.newSkill.pending ||
+    Array.from(this.sessions.values()).some(s => s.pending);
 }

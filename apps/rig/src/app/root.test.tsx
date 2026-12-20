@@ -1,3 +1,4 @@
+import { QueryClientProvider } from '@tanstack/react-query';
 import {
   cleanup,
   fireEvent,
@@ -5,12 +6,18 @@ import {
   screen,
   waitFor,
 } from '@testing-library/react';
-import { QueryClientProvider } from '@tanstack/react-query';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { createQueryClient } from '@/lib/queryClient';
-import { api } from '@/features/skills/api';
-import { Rig } from './root';
 import { Toaster } from 'sonner';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { api } from '@/features/skills/api';
+import {
+  editorView,
+  findEditor,
+  replaceText,
+} from '@/features/skills/editorTestUtils';
+import { template } from '@/features/skills/newSkillDraft';
+import { createQueryClient } from '@/lib/queryClient';
+import Home from './page';
+import { Rig } from './root';
 
 vi.mock('@/features/skills/components/SkillDiff', () => ({
   default: ({ split }: { split: boolean }) => (
@@ -27,6 +34,14 @@ const receipt = {
   revision: '1',
 };
 beforeEach(() => {
+  // jsdom has no layout engine. CodeMirror measures the focused draft's caret.
+  const createRange = document.createRange.bind(document);
+  vi.spyOn(document, 'createRange').mockImplementation(() =>
+    Object.assign(createRange(), {
+      getClientRects: () => [],
+      getBoundingClientRect: () => new DOMRect(),
+    }),
+  );
   vi.stubGlobal('matchMedia', () => ({
     matches: false,
     addEventListener: vi.fn(),
@@ -44,6 +59,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
+  localStorage.clear();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
   invoke.mockReset();
@@ -55,10 +71,157 @@ async function open() {
       <Toaster />
     </QueryClientProvider>,
   );
-  await screen.findByDisplayValue('# one');
+  await findEditor('# one');
 }
 const click = async (name: string) =>
   fireEvent.click(await screen.findByRole('button', { name }));
+
+it('toggles the sidebar with ⌘B without disturbing the editor or binding ⌘K', async () => {
+  await open();
+  const editor = editorView();
+  const shortcut = (keys: KeyboardEventInit) =>
+    fireEvent.keyDown(editor.contentDOM, { metaKey: true, ...keys });
+  shortcut({ key: 'b' });
+  expect(screen.queryByRole('complementary')).toBeNull();
+  expect(
+    screen
+      .getByRole('button', { name: '사이드바 전환' })
+      .getAttribute('aria-expanded'),
+  ).toBe('false');
+  shortcut({ key: 'b', repeat: true });
+  shortcut({ key: 'B', shiftKey: true });
+  shortcut({ key: 'b', isComposing: true });
+  shortcut({ key: 'k' });
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(screen.queryByRole('complementary')).toBeNull();
+  shortcut({ key: 'ㅠ', code: 'KeyB' });
+  expect(screen.getByRole('complementary')).toBeTruthy();
+  expect(editorView()).toBe(editor);
+  expect(api.read).toHaveBeenCalledTimes(1);
+});
+
+it('switches languages in place, preserves preferences and restores the choice on restart', async () => {
+  localStorage.setItem(
+    'rig:preferences:v1',
+    JSON.stringify({ language: 'ko', other: 1 }),
+  );
+  const root = render(<Home />);
+  const editor = await findEditor('# one');
+  await click('설정');
+  fireEvent.keyDown(window, { key: 'b', metaKey: true });
+  await click('English');
+  await screen.findByRole('dialog', { name: 'Settings' });
+  await click('Close');
+  expect(
+    await screen.findByRole('button', { name: 'Check for updates' }),
+  ).toBeTruthy();
+  expect(editorView()).toBe(editor);
+  expect(document.documentElement.lang).toBe('en');
+  expect(JSON.parse(localStorage.getItem('rig:preferences:v1')!)).toEqual({
+    language: 'en',
+    other: 1,
+  });
+  root.unmount();
+  render(<Home />);
+  await click('Settings');
+  await click('한국어');
+  await click('닫기');
+  expect(
+    await screen.findByRole('button', { name: '업데이트 확인' }),
+  ).toBeTruthy();
+});
+
+it('opens a blank skill at name, preserves unfinished text and creates without extra reads', async () => {
+  const content = '---\nname: first-skill\ndescription: test\n---\n\n';
+  vi.spyOn(api, 'create').mockResolvedValue({
+    ...receipt,
+    name: 'first-skill',
+  });
+  await open();
+  await click('스킬 추가');
+  const draft = await findEditor(template);
+  expect(draft.state.selection.main.head).toBe(
+    template.indexOf('description:') - 1,
+  );
+  expect(draft.dom.querySelector('.empty-skill-body')).toBeTruthy();
+  await click('만들기');
+  expect(api.create).not.toHaveBeenCalled();
+  replaceText(draft, content);
+  await click('one');
+  await click('스킬 추가');
+  await findEditor(content);
+  await click('만들기');
+  await screen.findByRole('button', { name: 'first-skill' });
+  await findEditor(content);
+  expect(api.create).toHaveBeenCalledWith('first-skill', content);
+  expect(api.read).toHaveBeenCalledTimes(1);
+  expect(api.list).toHaveBeenCalledTimes(1);
+  expect(localStorage.getItem('rig:new-skill')).toBeNull();
+});
+
+it('keeps the draft on duplicate names and never overwrites the existing file', async () => {
+  vi.spyOn(api, 'create').mockRejectedValue({ code: 'exists' });
+  vi.spyOn(api, 'save');
+  await open();
+  await click('스킬 추가');
+  const draft = await findEditor(template);
+  replaceText(draft, template.replace('name: ', 'name: ../one'));
+  await click('만들기');
+  expect(api.create).not.toHaveBeenCalled();
+  const content = template.replace('name: ', 'name: one');
+  replaceText(draft, content);
+  await click('만들기');
+  await screen.findByText(/같은 이름의 폴더/);
+  await findEditor(content);
+  await click('취소');
+  await findEditor('# one');
+  expect(api.save).not.toHaveBeenCalled();
+});
+
+async function showDeletion() {
+  const more = await screen.findByRole('button', { name: '더보기' });
+  fireEvent.keyDown(more, { key: 'Enter' });
+  fireEvent.click(await screen.findByRole('menuitem', { name: /스킬 삭제/ }));
+  return screen.findByRole('dialog');
+}
+
+it('requires confirmation, flushes edits and selects the next skill without rescanning', async () => {
+  vi.mocked(api.list).mockResolvedValue([
+    { name: 'one', stamp: '1' },
+    { name: 'two', stamp: '2' },
+  ]);
+  vi.spyOn(api, 'save').mockResolvedValue({ ...receipt, revision: 'new' });
+  vi.spyOn(api, 'trash').mockResolvedValue();
+  await open();
+  const dialog = await showDeletion();
+  expect(dialog.querySelector('strong')?.textContent).toBe('one');
+  await click('취소');
+  expect(api.trash).not.toHaveBeenCalled();
+  replaceText(editorView(), 'fresh edit');
+  await showDeletion();
+  await click('삭제');
+  await findEditor('# two');
+  expect(api.trash).toHaveBeenCalledWith('one', 'new');
+  expect(screen.queryByRole('button', { name: 'one' })).toBeNull();
+  expect(api.list).toHaveBeenCalledTimes(1);
+});
+
+it('preserves the skill if deletion fails, then shows the empty library when the last skill is removed', async () => {
+  vi.spyOn(api, 'trash')
+    .mockRejectedValueOnce({ code: 'io' })
+    .mockResolvedValue();
+  await open();
+  await showDeletion();
+  await click('삭제');
+  await screen.findByRole('alert');
+  await click('취소');
+  await findEditor('# one');
+  await showDeletion();
+  await click('삭제');
+  await screen.findByText('아직 스킬이 없어요');
+  await click('새 스킬 만들기');
+  await findEditor(template);
+});
 
 it('opens history lazily, compares read-only, switches layout locally, and restores', async () => {
   vi.spyOn(api, 'restore').mockResolvedValue({
@@ -82,7 +245,7 @@ it('opens history lazily, compares read-only, switches layout locally, and resto
     screen.getByRole('dialog').querySelector('strong')?.textContent,
   ).toContain('2:16');
   await click('복원');
-  await screen.findByDisplayValue('# restored');
+  await findEditor('# restored');
   expect(api.restore).toHaveBeenCalledWith('one', 'first', '1');
   expect(api.list).toHaveBeenCalledTimes(1);
 });
@@ -105,7 +268,7 @@ it('uses a reviewed package and a non-interactive Sonner toast without a rescan'
   await open();
   await click('스킬 둘러보기');
   await click('내 Mac에 설치');
-  await screen.findByDisplayValue('# demo');
+  await findEditor('# demo');
   expect(api.read).toHaveBeenCalledTimes(1);
   const notice = await screen.findByText('스킬을 설치했어요.');
   expect(notice.closest('button')).toBeNull();
@@ -141,9 +304,9 @@ it('flushes an outstanding edit before requesting the history once', async () =>
     historyChanged: true,
   });
   await open();
-  const editor = screen.getByLabelText('SKILL.md');
-  fireEvent.change(editor, { target: { value: 'edited' } });
-  fireEvent.blur(editor);
+  const editor = editorView();
+  replaceText(editor, 'edited');
+  fireEvent.blur(editor.contentDOM);
   await click('변경 기록');
   await screen.findByText(/2:16/);
   expect(api.save).toHaveBeenCalledTimes(1);
@@ -168,9 +331,7 @@ it('toggles between preview and editing without reopening the file', async () =>
   );
   expect(screen.queryByText(/metadata/)).toBeNull();
   await click('편집으로 돌아가기');
-  expect(
-    ((await screen.findByLabelText('SKILL.md')) as HTMLTextAreaElement).value,
-  ).toBe(content);
+  await findEditor(content);
   expect(api.read).toHaveBeenCalledTimes(1);
 });
 
@@ -187,4 +348,145 @@ it('debounces store searches and skips single character queries', async () => {
     fireEvent.change(search, { target: { value } });
   await waitFor(() => expect(api.search).toHaveBeenCalledWith('web design'));
   expect(api.search).toHaveBeenCalledTimes(2);
+});
+
+it('loads only the chosen category, reuses results, and preserves all sources in search', async () => {
+  vi.spyOn(api, 'search').mockImplementation(async query => [
+    { slug: query + '-skill', source: 'one/repo', installs: 10 },
+    { slug: query + '-skill', source: 'two/repo', installs: 90 },
+  ]);
+  vi.spyOn(api, 'preview').mockImplementation(async ({ slug, source }) => ({
+    token: source + '/' + slug,
+    markdown: '# ' + slug,
+    files: ['SKILL.md'],
+    audits: [],
+  }));
+  await open();
+  await click('스킬 둘러보기');
+  await screen.findByRole('heading', { name: 'design-skill' });
+  expect(
+    screen.getByRole('navigation', { name: '스킬 카테고리' }).children,
+  ).toHaveLength(14);
+  expect(api.search).toHaveBeenCalledTimes(1);
+  expect(vi.mocked(api.preview).mock.calls[0][0].source).toBe('two/repo');
+  await click('글쓰기');
+  await screen.findByRole('heading', { name: 'writing-skill' });
+  expect(screen.queryByRole('heading', { name: 'design-skill' })).toBeNull();
+  await click('디자인');
+  await screen.findByRole('heading', { name: 'design-skill' });
+  expect(document.querySelectorAll('.result')).toHaveLength(1);
+  const search = screen.getByRole('searchbox');
+  fireEvent.change(search, { target: { value: 'design' } });
+  await waitFor(() =>
+    expect(document.querySelectorAll('.result')).toHaveLength(2),
+  );
+  await screen.findByRole('heading', { name: 'design-skill' });
+  fireEvent.keyDown(search, { key: 'Escape' });
+  expect(document.querySelectorAll('.result')).toHaveLength(1);
+  expect(vi.mocked(api.search).mock.calls).toEqual([['design'], ['writing']]);
+  expect(api.preview).toHaveBeenCalledTimes(3);
+});
+
+const firstSkill = { slug: 'first-skill', source: 'first/repo', installs: 12 };
+const secondSkill = { slug: 'second-skill', source: 'next/repo', installs: 8 };
+const packagePreview = {
+  token: 'checked',
+  markdown: '# Guide',
+  files: ['SKILL.md'],
+  audits: [],
+};
+
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  let reject!: (error: Error) => void;
+  const promise = new Promise<T>((accept, fail) => {
+    resolve = accept;
+    reject = fail;
+  });
+  return { promise, resolve, reject };
+}
+
+it('shows both skeletons for a pending list and retries a failed category without changing it', async () => {
+  const pending = deferred<(typeof firstSkill)[]>();
+  const retry = deferred<(typeof firstSkill)[]>();
+  vi.spyOn(api, 'search')
+    .mockResolvedValueOnce([])
+    .mockReturnValueOnce(pending.promise)
+    .mockReturnValueOnce(retry.promise);
+  vi.spyOn(api, 'preview').mockResolvedValue(packagePreview);
+  await open();
+  await click('스킬 둘러보기');
+  await screen.findByText('검색 결과가 없어요.');
+  expect(document.querySelector('.skeleton-row')).toBeNull();
+  await click('글쓰기');
+  expect(
+    screen.getByRole('status', { name: '스킬 목록을 불러오는 중' }).children,
+  ).toHaveLength(8);
+  expect(
+    screen.getByRole('status', { name: '스킬 내용을 불러오는 중' }),
+  ).toBeTruthy();
+  expect(api.preview).not.toHaveBeenCalled();
+  pending.reject(new Error('offline'));
+  await screen.findByText('스킬 목록을 불러오지 못했어요');
+  expect(document.querySelector('.detail-loading')).toBeNull();
+  await click('다시 시도');
+  await screen.findByRole('status', { name: '스킬 목록을 불러오는 중' });
+  expect(screen.queryByRole('alert')).toBeNull();
+  retry.resolve([firstSkill]);
+  await screen.findByRole('heading', { name: firstSkill.slug });
+  expect(vi.mocked(api.search).mock.calls).toEqual([
+    ['design'],
+    ['writing'],
+    ['writing'],
+  ]);
+  expect(api.preview).toHaveBeenCalledTimes(1);
+});
+
+it('retains the selected result on a preview error and retries just that preview', async () => {
+  vi.spyOn(api, 'search').mockResolvedValue([firstSkill, secondSkill]);
+  const retry = deferred<typeof packagePreview>();
+  vi.spyOn(api, 'preview')
+    .mockResolvedValueOnce(packagePreview)
+    .mockRejectedValueOnce(new Error('unavailable'))
+    .mockReturnValueOnce(retry.promise);
+  await open();
+  await click('스킬 둘러보기');
+  await screen.findByRole('heading', { name: firstSkill.slug });
+  const second = screen.getByRole('button', { name: /second-skill/ });
+  fireEvent.click(second);
+  await screen.findByText('스킬 내용을 불러오지 못했어요');
+  expect(second.getAttribute('aria-current')).toBe('true');
+  expect(screen.queryByText('내 Mac에 설치')).toBeNull();
+  await click('다시 시도');
+  await screen.findByRole('status', { name: '스킬 내용을 불러오는 중' });
+  expect(document.querySelector('.catalog-loading')).toBeNull();
+  expect(screen.queryByRole('alert')).toBeNull();
+  retry.resolve(packagePreview);
+  await screen.findByRole('heading', { name: secondSkill.slug });
+  expect(api.search).toHaveBeenCalledTimes(1);
+  expect(vi.mocked(api.preview).mock.calls).toEqual([
+    [firstSkill],
+    [secondSkill],
+    [secondSkill],
+  ]);
+});
+
+it('ignores a late preview failure when a different skill is already open', async () => {
+  const late = deferred<typeof packagePreview>();
+  vi.spyOn(api, 'search').mockResolvedValue([firstSkill, secondSkill]);
+  vi.spyOn(api, 'preview')
+    .mockReturnValueOnce(late.promise)
+    .mockResolvedValue(packagePreview);
+  await open();
+  await click('스킬 둘러보기');
+  const next = await screen.findByRole('button', { name: /second-skill/ });
+  expect(
+    screen.getByRole('status', { name: '스킬 내용을 불러오는 중' }),
+  ).toBeTruthy();
+  fireEvent.click(next);
+  await screen.findByRole('heading', { name: secondSkill.slug });
+  late.reject(new Error('stale'));
+  await late.promise.catch(() => {});
+  expect(screen.queryByRole('alert')).toBeNull();
+  expect(screen.getByRole('heading', { name: secondSkill.slug })).toBeTruthy();
 });

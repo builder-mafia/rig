@@ -8,6 +8,8 @@
   position: relative;
   width: 40px;
   height: 40px;
+  /* Center the icon on the face, above the 4px lower edge. */
+  padding-bottom: 4px;
   display: grid;
   place-items: center;
   isolation: isolate;
@@ -15,24 +17,27 @@
 .key:before {
   content: "";
   position: absolute;
-  inset: -2px -3px -4px;
-  background: url(/rig/key.svg) center / 100% 100%;
+  inset: 0 -3px -6px;
+  background: url(/rig/key.svg) center no-repeat;
+  pointer-events: none;
   z-index: -1;
+}
+.key .icon {
+  background-size: auto;
 }
 .key[aria-pressed="true"]:after {
   content: "";
   position: absolute;
-  bottom: 5px;
+  bottom: 6px;
   height: 2px;
   width: 13px;
   border-radius: 2px;
   background: #e8bc72;
   box-shadow: 0 0 4px #e8bc7290;
 }
-.key:active,
-.install:active,
-.buttons button:active {
-  transform: translateY(2px);
+:is(.key, .install, .buttons button, .cap, .list-title button):enabled:active {
+  --press-offset: 1px;
+  transform: translateY(var(--press-offset));
 }
 .cap {
   isolation: isolate;
@@ -40,7 +45,7 @@
   width: 100%;
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   justify-content: flex-start;
   padding: 0 16px 4px;
   font-weight: 500;
@@ -63,7 +68,8 @@
 }
 .cap:before {
   z-index: -2;
-  inset: 0 -4px calc(0px - var(--edge));
+  /* Keep the bottom edge anchored as the button face moves. */
+  inset: 0 -4px calc(var(--press-offset, 0px) - var(--edge));
   background-image: var(--side);
 }
 .cap:after {
@@ -88,15 +94,10 @@
     0 0 0 2px #302a22,
     0 0 5px #e8bc7290;
 }
-.cap:enabled:active {
-  transform: translateY(2px);
-}
-.cap:enabled:active:before {
-  bottom: -2px;
-}
 .skill {
   position: absolute;
   height: 36px;
+  padding-right: 8px;
   font-size: 14px;
   --face: url(/rig/skill-face.svg);
   --side: url(/rig/skill-side.svg);
@@ -119,6 +120,8 @@
 }
 .version {
   height: 48px;
+  padding: 6px 48px 10px 16px;
+  line-height: 24px;
   --depth: 5px;
   --edge: 2px;
   --face: url(/rig/version-face.svg);
@@ -191,6 +194,10 @@ body:has(.editor-menu[data-side="right"]) .menu-chevron {
 .menu .danger {
   color: #ff94a3;
 }
+.menu .delete-skill {
+  padding-left: 32px;
+  color: #ff94a3;
+}
 .veil,
 .dialog {
   position: fixed;
@@ -205,7 +212,11 @@ body:has(.editor-menu[data-side="right"]) .menu-chevron {
   left: 50%;
   transform: translate(-50%, -50%);
   padding: 24px;
-  width: 400px;
+  width: 416px;
+  border: 0;
+  box-shadow:
+    inset 0 0 0 1px #536579,
+    0 12px 36px #030509a8;
   overflow: hidden;
 }
 .dialog:before {
@@ -222,13 +233,14 @@ body:has(.editor-menu[data-side="right"]) .menu-chevron {
 }
 .dialog h2 {
   font-size: 19px;
+  line-height: 28px;
   color: var(--ink);
-  margin-bottom: 12px;
+  margin-bottom: 8px;
 }
 .dialog p {
   color: var(--muted);
   font-weight: 400;
-  line-height: 1.7;
+  line-height: 24px;
 }
 .dialog strong {
   color: var(--ink);
@@ -237,23 +249,110 @@ body:has(.editor-menu[data-side="right"]) .menu-chevron {
 .buttons {
   display: flex;
   justify-content: flex-end;
-  margin-top: 24px;
-  gap: 4px;
+  gap: 8px;
 }
 .buttons button {
-  height: 48px;
-  width: 88px;
-  padding-bottom: 5px;
-  background: url(/rig/cancel.svg);
+  position: relative;
+  isolation: isolate;
+  height: 40px;
+  min-width: 80px;
+  padding: 8px 16px;
+  white-space: nowrap;
+  --face: url(/rig/cancel.svg);
 }
-.buttons button:last-child {
+.buttons button:before,
+.install:before {
+  content: "";
+  position: absolute;
+  inset: -1px -4px -7px;
+  background: var(--face) center / 100% 100% no-repeat;
+  z-index: -1;
+  pointer-events: none;
+}
+.buttons button + button {
   color: #181109;
   font-weight: 700;
-  background-image: url(/rig/restore.svg);
+  --face: url(/rig/restore.svg);
 }
-.delete .buttons button:last-child {
-  background-image: url(/rig/delete.svg);
+.delete .buttons button + button {
+  --face: url(/rig/delete.svg);
   color: white;
+}
+.toolbar .buttons {
+  margin-left: auto;
+}
+.dialog:not(.unsaved) {
+  min-height: 196px;
+  background: linear-gradient(
+    #222d39,
+    var(--panel) 19%,
+    var(--screen) 96%,
+    var(--panel)
+  );
+}
+.dialog:not(.unsaved):before {
+  top: 32px;
+  right: 33px;
+}
+.dialog:not(.unsaved):after {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 19px;
+  right: 19px;
+  height: 5px;
+  border-radius: 1px;
+  opacity: 0.7;
+  background: linear-gradient(
+    #fbfdff,
+    #b4c3cf 34%,
+    #e0ebf4 50%,
+    #8195a9 94%,
+    #e0ebf4
+  );
+}
+.skill-delete strong {
+  overflow-wrap: anywhere;
+}
+.dialog [role="alert"] {
+  margin-top: 8px;
+  color: #ff94a3;
+}
+.dialog .buttons {
+  padding-top: 12px;
+  margin-top: 12px;
+  box-shadow: 0 -1px var(--line);
+}
+.settings h2 {
+  margin-bottom: 16px;
+}
+.settings-row,
+.language-choice {
+  border: 0;
+  margin: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.language-choice {
+  background: var(--screen);
+  box-shadow: inset 0 0 0 1px var(--line);
+  border-radius: 7px;
+  padding: 4px;
+  gap: 4px;
+}
+.language-choice button {
+  width: 94px;
+  height: 32px;
+  font-size: 13px;
+  border-radius: 4px;
+  color: var(--muted);
+}
+.language-choice button[aria-pressed="true"] {
+  background: #3b3229;
+  box-shadow: inset 0 0 0 1px #b48b50;
+  font-weight: 700;
+  color: #ffe5ad;
 }
 .notice {
   width: fit-content;

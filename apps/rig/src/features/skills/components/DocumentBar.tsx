@@ -73,10 +73,12 @@ function Actions({
   session,
   preview,
   onPreview,
+  onDelete,
 }: {
   session: DocumentSession;
   preview: boolean;
   onPreview: () => void;
+  onDelete: () => void;
 }) {
   const t = useText();
   const [apps, setApps] = useState(false);
@@ -201,6 +203,10 @@ function Actions({
                 </Menu.SubContent>
               </Menu.Portal>
             </Menu.Sub>
+            <Menu.Separator />
+            <Menu.Item className='danger delete-skill' onSelect={onDelete}>
+              {t('스킬 삭제…', 'Delete skill…')}
+            </Menu.Item>
           </Menu.Content>
         </Menu.Portal>
       </Menu.Root>
@@ -215,6 +221,7 @@ export function DocumentBar({
   comparing,
   onPreview,
   onHistory,
+  onDelete,
 }: {
   session: DocumentSession;
   stamp: string;
@@ -223,6 +230,7 @@ export function DocumentBar({
   comparing: boolean;
   onPreview: () => void;
   onHistory: () => void;
+  onDelete: () => void;
 }) {
   const t = useText();
   return (
@@ -238,7 +246,12 @@ export function DocumentBar({
       )}
       <div className='tools'>
         {!comparing && (
-          <Actions session={session} preview={preview} onPreview={onPreview} />
+          <Actions
+            session={session}
+            preview={preview}
+            onPreview={onPreview}
+            onDelete={onDelete}
+          />
         )}
         <KeyButton
           icon='history'
