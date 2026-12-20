@@ -13,6 +13,21 @@ type Release = {
 // Newest first. Use the GitHub publication day in Korea, not the tag date.
 const releases: Release[] = [
   {
+    version: 'v26.1220.3',
+    date: '2026-12-20',
+    title: {
+      ko: '스킬과 하위 파일을 더 쉽게 구분해요',
+      en: 'A clearer file list in the sidebar',
+    },
+    changes: [
+      {
+        kind: 'improved',
+        ko: '선택한 스킬 아래에 파일과 폴더를 어두운 배경으로 묶었어요. 폴더를 펼치면 들여쓰기와 세로선으로 어떤 파일이 어디에 속하는지 알 수 있어요.',
+        en: 'Files and folders now sit in a recessed panel under the selected skill. Indentation and vertical lines show which files belong to each folder.',
+      },
+    ],
+  },
+  {
     version: 'v26.1220.2',
     date: '2026-12-20',
     title: {
