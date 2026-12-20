@@ -1,0 +1,214 @@
+.skill-tree {
+  position: absolute;
+  left: 0;
+  right: 0;
+}
+.file-tree {
+  display: flex;
+  flex-direction: column;
+  padding-bottom: 8px;
+}
+.file-tree .file-tree {
+  padding: 0 0 0 20px;
+  position: relative;
+}
+.file-tree .file-tree::before {
+  content: "";
+  position: absolute;
+  left: 27px;
+  top: 0;
+  bottom: 0;
+  background: #344352;
+  width: 1px;
+}
+.tree-row,
+.tree-error {
+  position: relative;
+  width: 100%;
+  min-width: 0;
+  height: 32px;
+  padding: 0 8px 0 20px;
+  gap: 8px;
+  display: flex;
+  align-items: center;
+  color: #c4d0dc;
+  font-size: 13px;
+  font-weight: 400;
+  border-radius: 5px;
+}
+.tree-row .icon {
+  opacity: 0.88;
+}
+.tree-row .icon:first-child:not(:last-child):has(+ .icon) {
+  position: absolute;
+  left: 4px;
+}
+.tree-row span:last-child,
+.reference .file-title span:not(.icon) {
+  text-overflow: ellipsis;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.tree-row.folder {
+  font-weight: 500;
+  color: #dce5ef;
+}
+.tree-row:hover {
+  background: #b1d2e512;
+}
+.tree-row[data-selected="true"] {
+  background: #2b3948;
+  color: var(--ink);
+  font-weight: 500;
+}
+.tree-row.incoming,
+.tree-row[data-target="true"],
+.skill[data-target="true"] {
+  background-color: #153e31;
+  color: #b4f5d4;
+  outline: 1px solid #66e5a0;
+  outline-offset: -1px;
+}
+.tree-row.incoming {
+  outline-style: dashed;
+  pointer-events: none;
+}
+.skill[data-target="true"]::after {
+  opacity: 0.3;
+}
+.tree-row[data-target="true"]::after,
+.skill[data-target="true"]::before {
+  content: "+";
+  color: #b1f9ce;
+  background: #155937;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  position: absolute;
+  inset: auto 8px auto auto;
+  z-index: 1;
+  width: 20px;
+  height: 20px;
+  font: 500 16px var(--mono);
+}
+.reference .file-title {
+  max-width: 70%;
+  min-width: 0;
+  flex: 0 1 auto;
+}
+.reference .folder-name {
+  max-width: 50%;
+  color: var(--muted);
+}
+.reference .editor .cm-editor .cm-scroller {
+  font-family: var(--mono);
+}
+.media-view {
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex: 1;
+  justify-content: center;
+  align-items: center;
+  padding: 48px;
+}
+.media-view :is(img, video) {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+  box-shadow: 0 12px 32px #0006;
+  user-select: none;
+}
+.drop-overlay {
+  position: absolute;
+  inset: 64px 0 0;
+  z-index: 3;
+  pointer-events: none;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  align-items: center;
+  justify-content: center;
+  background: #0b3127de;
+  color: #e5ffef;
+}
+.drop-overlay::before {
+  content: "";
+  position: absolute;
+  inset: 16px;
+  border: 2px dashed #65d99b;
+  border-radius: 10px;
+}
+.drop-overlay .drop-icon {
+  display: grid;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  background: #1c573e;
+  border: 1px solid #4eab7b;
+  border-radius: 50%;
+}
+.drop-overlay strong {
+  font-size: 24px;
+  letter-spacing: -0.6px;
+  text-align: center;
+}
+.drop-overlay > span:not(.drop-icon) {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  color: #9aefbc;
+  font: 500 15px / 24px var(--mono);
+  max-width: 85%;
+  overflow-wrap: anywhere;
+}
+.drop-overlay .icon,
+.incoming .icon {
+  filter: brightness(1.25) sepia(1) hue-rotate(85deg) saturate(2);
+}
+.dialog.rename-skill form {
+  display: grid;
+  gap: 12px;
+}
+.dialog.rename-skill input {
+  padding: 8px 12px;
+  height: 40px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  font: 400 14px var(--mono);
+  background: var(--screen);
+  color: var(--ink);
+  width: 100%;
+}
+.dialog.rename-skill input:focus {
+  outline: 0;
+  border-color: var(--brass);
+}
+.dialog.rename-skill p {
+  margin: 0;
+}
+.dialog.rename-skill .buttons {
+  margin-top: 0;
+}
+.dialog.rename-skill button:disabled {
+  opacity: 0.52;
+}
+.reference .tok-keyword,
+.reference .tok-typeName {
+  color: #c6b2ec;
+}
+.reference .tok-string,
+.reference .tok-string2 {
+  color: #abd2ad;
+}
+.reference .tok-number,
+.reference .tok-bool {
+  color: #ecc27f;
+}
+.reference .tok-comment {
+  color: #8fa1b0;
+}
+.reference .tok-propertyName,
+.reference .tok-definition {
+  color: #93c7e2;
+}

@@ -1,7 +1,9 @@
 pub mod catalog;
 pub mod commands;
 pub mod editor;
+pub mod files;
 mod history;
+mod rename;
 mod scanner;
 
 use serde::Serialize;

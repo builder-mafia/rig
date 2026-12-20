@@ -1,9 +1,9 @@
-import * as Menu from '@radix-ui/react-dropdown-menu';
 import * as Dialog from '@radix-ui/react-dialog';
+import * as Menu from '@radix-ui/react-dropdown-menu';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { lazy, Suspense, useContext, useState } from 'react';
 import { Language, useText } from '@/lib/translations';
-import { api, versionsKey, versionKey, type Version } from '../api';
+import { api, type Version, versionKey, versionsKey } from '../api';
 import type { DocumentSession } from '../skillDocumentSession';
 import { useTextContent } from '../useSkillDocument';
 import { Icon, Message, notify } from './Controls';
@@ -44,7 +44,8 @@ export function SkillHistoryPanel({
   selected,
   select,
   confirm,
-}: Props) {
+  onClose,
+}: Props & { onClose: () => void }) {
   const t = useText();
   const format = dates(useContext(Language));
   const query = useQuery({
@@ -59,8 +60,14 @@ export function SkillHistoryPanel({
     <aside className='history'>
       <h2 data-tauri-drag-region=''>
         {t('변경 기록', 'History')}
-        <Icon name='history-stripe' size={49} />
-        <Icon name='screw' size={8} />
+        <button
+          type='button'
+          className='history-close'
+          aria-label={t('변경 기록 닫기', 'Close history')}
+          onClick={onClose}
+        >
+          <Icon name='x' />
+        </button>
       </h2>
       {query.isError ? (
         <Message retry={query.refetch}>

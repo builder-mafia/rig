@@ -8,8 +8,7 @@
   position: relative;
   width: 40px;
   height: 40px;
-  /* Center the icon on the face, above the 4px lower edge. */
-  padding-bottom: 4px;
+  padding-bottom: 2px;
   display: grid;
   place-items: center;
   isolation: isolate;
@@ -47,11 +46,11 @@
   align-items: center;
   gap: 8px;
   justify-content: flex-start;
-  padding: 0 16px 4px;
+  padding: 0 16px 2px;
   font-weight: 500;
   text-align: left;
-  --depth: 4px;
-  --edge: 4px;
+  --depth: 2px;
+  --edge: 2px;
 }
 .cap span {
   white-space: nowrap;
@@ -71,6 +70,7 @@
   /* Keep the bottom edge anchored as the button face moves. */
   inset: 0 -4px calc(var(--press-offset, 0px) - var(--edge));
   background-image: var(--side);
+  opacity: 0.76;
 }
 .cap:after {
   z-index: -1;
@@ -120,9 +120,9 @@
 }
 .version {
   height: 48px;
-  padding: 6px 48px 10px 16px;
+  padding: 8px 48px 8px 16px;
   line-height: 24px;
-  --depth: 5px;
+  --depth: 2px;
   --edge: 2px;
   --face: url(/rig/version-face.svg);
   --side: url(/rig/version-side.svg);
@@ -138,7 +138,7 @@
   top: 6px;
   right: 8px;
   justify-content: center;
-  padding: 0 0 4px;
+  padding: 0 0 2px;
   --face: url(/rig/dots-face.svg);
   --side: url(/rig/dots-side.svg);
 }

@@ -10,6 +10,7 @@ import {
 import { useText } from '@/lib/translations';
 import type { Skill } from '../api';
 import { Icon } from './Controls';
+import { type BrowserProps, FileTree } from './FileTree';
 
 const STEP = 44; // 36px button and 8px gap
 const BUFFER = 4;
@@ -17,12 +18,16 @@ const SkillRow = memo(function SkillRow({
   name,
   current,
   index,
+  top,
+  target,
   onNavigate,
   onSelect,
 }: {
   name: string;
   current: boolean;
   index: number;
+  top: number;
+  target: boolean;
   onNavigate: (e: ReactKeyboardEvent<HTMLButtonElement>, index: number) => void;
   onSelect: (name: string) => void;
 }) {
@@ -32,7 +37,9 @@ const SkillRow = memo(function SkillRow({
       className='cap skill'
       aria-current={current}
       title={name}
-      style={{ top: index * STEP }}
+      style={{ top }}
+      data-drop-dir={current ? '' : undefined}
+      data-target={target}
       onKeyDown={e => onNavigate(e, index)}
       onClick={() => onSelect(name)}
     >
@@ -44,22 +51,53 @@ const Rows = memo(function Rows({
   items,
   selected,
   onSelect,
-}: {
+  ...browser
+}: BrowserProps & {
   items: Skill[];
   selected?: string;
   onSelect: (name: string) => void;
 }) {
   const container = useRef<HTMLDivElement>(null);
+  const tree = useRef<HTMLDivElement>(null);
+  const [height, setHeight] = useState(0);
+  const [collapsed, setCollapsed] = useState<string>();
+  const selectedIndex = items.findIndex(s => s.name === selected);
+  const expanded =
+    selectedIndex >= 0 && (collapsed !== selected || !!browser.drop);
+  const offset = expanded ? height : 0;
   const [range, setRange] = useState({ start: 0, count: 24 });
   const measure = useCallback(() => {
     const box = container.current;
     if (!box) return;
-    const start = Math.max(0, Math.floor(box.scrollTop / STEP) - BUFFER);
+    const y = box.scrollTop;
+    const above = Math.min(offset, Math.max(0, y - (selectedIndex + 1) * STEP));
+    const start = Math.max(0, Math.floor((y - above) / STEP) - BUFFER);
     const count = Math.ceil((box.clientHeight || 700) / STEP) + 2 * BUFFER + 1;
     setRange(old =>
       old.start === start && old.count === count ? old : { start, count },
     );
-  }, []);
+  }, [offset, selectedIndex]);
+  useLayoutEffect(() => {
+    const node = tree.current;
+    if (!node || !expanded || !selected) return;
+    const size = () => setHeight(node.offsetHeight);
+    size();
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(size);
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [expanded, selected]);
+  useLayoutEffect(() => {
+    const box = container.current;
+    if (!box) return;
+    const i = selectedIndex;
+    if (i < 0) box.scrollTop = 0;
+    else if (
+      i * STEP < box.scrollTop ||
+      (i + 1) * STEP > box.scrollTop + box.clientHeight
+    )
+      box.scrollTop = Math.max(0, i * STEP - box.clientHeight / 2);
+  }, [selectedIndex]);
   useLayoutEffect(() => {
     const box = container.current;
     if (!box) return;
@@ -68,24 +106,24 @@ const Rows = memo(function Rows({
         ? new ResizeObserver(measure)
         : null;
     observer?.observe(box);
+    measure();
     box.addEventListener('scroll', measure, { passive: true });
     return () => {
       box.removeEventListener('scroll', measure);
       observer?.disconnect();
     };
   }, [measure]);
-  useLayoutEffect(() => {
-    const box = container.current;
-    if (!box) return;
-    const i = items.findIndex(s => s.name === selected);
-    if (i < 0) box.scrollTop = 0;
-    else if (
-      i * STEP < box.scrollTop ||
-      (i + 1) * STEP > box.scrollTop + box.clientHeight
-    )
-      box.scrollTop = Math.max(0, i * STEP - box.clientHeight / 2);
-    measure();
-  }, [items, selected, measure]);
+  const choose = useCallback(
+    (name: string) => {
+      if (selected === name && !browser.file)
+        setCollapsed(v => (v === name ? undefined : name));
+      else {
+        setCollapsed(undefined);
+        onSelect(name);
+      }
+    },
+    [selected, browser.file, onSelect],
+  );
   const onNavigate = useCallback(
     (e: ReactKeyboardEvent<HTMLButtonElement>, index: number) => {
       const next =
@@ -112,17 +150,28 @@ const Rows = memo(function Rows({
   const start = Math.min(range.start, Math.max(0, items.length - range.count));
   return (
     <div ref={container} className='skill-list'>
-      <div style={{ height: items.length * STEP }}>
+      <div style={{ height: items.length * STEP + offset }}>
         {items.slice(start, start + range.count).map(({ name }, i) => (
           <SkillRow
             key={name}
             name={name}
             current={name === selected}
             index={start + i}
+            top={(start + i) * STEP + (start + i > selectedIndex ? offset : 0)}
+            target={name === selected && browser.drop?.dir === ''}
             onNavigate={onNavigate}
-            onSelect={onSelect}
+            onSelect={choose}
           />
         ))}
+        {expanded && selected && (
+          <div
+            className='skill-tree'
+            ref={tree}
+            style={{ top: (selectedIndex + 1) * STEP }}
+          >
+            <FileTree key={selected} name={selected} {...browser} />
+          </div>
+        )}
       </div>
     </div>
   );
@@ -133,7 +182,8 @@ export const SkillList = memo(function SkillList({
   selected,
   onSelect,
   onAdd,
-}: {
+  ...browser
+}: BrowserProps & {
   skills: Skill[];
   selected?: string;
   onSelect: (name: string) => void;
@@ -193,7 +243,12 @@ export const SkillList = memo(function SkillList({
         />
       </div>
       {items.length ? (
-        <Rows items={items} selected={selected} onSelect={onSelect} />
+        <Rows
+          items={items}
+          selected={selected}
+          onSelect={onSelect}
+          {...browser}
+        />
       ) : (
         <div className='no-results'>
           {search

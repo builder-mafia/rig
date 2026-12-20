@@ -26,7 +26,7 @@ pub struct Version {
     bytes: u64,
 }
 pub struct History {
-    bucket: PathBuf,
+    pub(super) bucket: PathBuf,
 }
 
 impl Library {

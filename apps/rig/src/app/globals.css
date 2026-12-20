@@ -1,5 +1,6 @@
 @import "./controls.css";
 @import "./store.css";
+@import "./files.css";
 
 :root {
   color-scheme: dark;
@@ -587,7 +588,7 @@ main:has(+ .history) {
   font-weight: 700;
   display: flex;
   align-items: center;
-  padding: 24px 16px 24px 24px;
+  padding: 16px 16px 16px 24px;
   line-height: 24px;
   height: 72px;
   gap: 8px;
@@ -597,9 +598,16 @@ main:has(+ .history) {
     linear-gradient(#344353, #19212b);
   border-bottom: 1px solid #080c12;
 }
-.history h2 .icon:first-child {
+.history-close {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
   margin-left: auto;
-  height: 10px !important;
+  border-radius: 6px;
+}
+.history-close:hover {
+  background: #abbcc717;
 }
 .versions {
   padding: 0 8px;

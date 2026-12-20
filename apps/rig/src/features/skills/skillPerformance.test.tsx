@@ -60,6 +60,7 @@ function mount() {
   return client;
 }
 beforeEach(() => {
+  vi.spyOn(api, 'files').mockResolvedValue([]);
   vi.spyOn(api, 'list').mockResolvedValue(skills);
   vi.spyOn(api, 'read').mockImplementation(async name => doc(name));
   vi.spyOn(api, 'save').mockResolvedValue({
@@ -88,6 +89,10 @@ it('loads a 5,000-item library once in strict mode, renders a viewport, and reus
   fireEvent.click(screen.getByRole('button', { name: 'test-0' }));
   expect(api.list).toHaveBeenCalledTimes(1);
   expect(vi.mocked(api.read).mock.calls).toEqual([['test-0'], ['test-1']]);
+  expect(vi.mocked(api.files).mock.calls).toEqual([
+    ['test-0', ''],
+    ['test-1', ''],
+  ]);
   for (const fn of [api.history, api.editors, api.search, api.save])
     expect(fn).not.toHaveBeenCalled();
 });
