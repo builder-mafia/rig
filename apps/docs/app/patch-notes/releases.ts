@@ -13,6 +13,36 @@ type Release = {
 // Newest first. Use the GitHub publication day in Korea, not the tag date.
 const releases: Release[] = [
   {
+    version: 'v26.1220.2',
+    date: '2026-12-20',
+    title: {
+      ko: '스킬 안의 파일을 한눈에',
+      en: 'Work with the files in your skill',
+    },
+    changes: [
+      {
+        kind: 'new',
+        ko: '스킬을 열면 함께 들어 있는 폴더와 파일도 볼 수 있어요. 코드는 바로 고치고, 이미지와 영상은 앱에서 확인해 보세요. 변경 기록은 SKILL.md에만 남아요.',
+        en: 'Browse a skill’s folders, edit code, and preview images and videos. Only SKILL.md keeps version history.',
+      },
+      {
+        kind: 'new',
+        ko: '파일을 본문에 놓으면 열어 둔 파일과 같은 폴더에 추가돼요. 예를 들어 assets/cover.png를 보고 있다면 assets 폴더에 들어가요. 놓기 전에 왼쪽에서 초록색으로 표시된 폴더를 확인할 수 있어요.',
+        en: 'Drop files into the main view to add them to the open file’s folder. If you’re viewing assets/cover.png, the sidebar highlights assets in green before you drop.',
+      },
+      {
+        kind: 'new',
+        ko: '더보기에서 스킬 이름을 바꾸면 폴더 이름과 SKILL.md의 name도 함께 바뀌어요. 필요 없는 파일은 하나씩 휴지통으로 옮길 수 있어요.',
+        en: 'Rename a skill from More to update its folder and the name in SKILL.md together. Move individual files to the Trash.',
+      },
+      {
+        kind: 'improved',
+        ko: '버튼 아래 그림자를 줄이고 간격을 다듬었어요. 변경 기록은 오른쪽 위의 ×를 눌러 닫을 수 있어요.',
+        en: 'Buttons have lighter shadows and more consistent spacing. Close History from the top right of the panel.',
+      },
+    ],
+  },
+  {
     version: 'v26.1220.1',
     date: '2026-12-20',
     title: {
