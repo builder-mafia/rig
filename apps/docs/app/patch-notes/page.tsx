@@ -27,10 +27,7 @@ export default async function PatchNotes() {
     <div className='rig-home patch-notes'>
       <SiteHeader locale={locale} patchNotes />
       <main>
-        <h1>
-          {copy[locale].title}
-          <span aria-hidden>.</span>
-        </h1>
+        <h1>{copy[locale].title}</h1>
         <ReleaseBrowser locale={locale} releases={getReleases(locale)} />
       </main>
       <SiteFooter locale={locale} />

@@ -17,9 +17,6 @@
   font-weight: 720;
   letter-spacing: -0.05em;
 }
-.patch-notes :where(h1) span {
-  color: var(--brass);
-}
 .patch-notes h1::after {
   content: "";
   width: 49px;

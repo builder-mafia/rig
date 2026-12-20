@@ -9,14 +9,11 @@ import './home.css';
 const repository = 'https://github.com/builder-mafia/rig';
 type NavigationProps = { locale: Locale; patchNotes?: boolean };
 
-function SiteLinks({ locale, patchNotes }: NavigationProps) {
+function PatchNotesLink({ locale, patchNotes }: NavigationProps) {
   return (
-    <>
-      <a href='/docs'>{locale === 'ko' ? '가이드' : 'Docs'}</a>
-      <a href='/patch-notes' aria-current={patchNotes ? 'page' : undefined}>
-        {locale === 'ko' ? '패치 노트' : 'Patch notes'}
-      </a>
-    </>
+    <a href='/patch-notes' aria-current={patchNotes ? 'page' : undefined}>
+      {locale === 'ko' ? '패치 노트' : 'Patch notes'}
+    </a>
   );
 }
 
@@ -27,7 +24,7 @@ export function SiteHeader(props: NavigationProps) {
         Rig
       </a>
       <nav aria-label={props.locale === 'ko' ? '주요 메뉴' : 'Main navigation'}>
-        <SiteLinks {...props} />
+        <PatchNotesLink {...props} />
         <a href={repository} className='source' aria-label='GitHub'>
           <FaGithub aria-hidden size={18} />
           <span>GitHub</span>
@@ -43,7 +40,7 @@ export function SiteFooter({ locale }: { locale: Locale }) {
   return (
     <footer>
       <div>
-        <SiteLinks locale={locale} />
+        <PatchNotesLink locale={locale} />
         <a href={repository}>GitHub</a>
         <a href='https://x.com/byeonggakyu'>X</a>
       </div>

@@ -917,9 +917,6 @@ body:has(.rig-home) {
   .masthead nav {
     gap: 12px;
   }
-  .masthead nav .source {
-    display: none;
-  }
   .pitch p {
     font-size: 15px;
   }
