@@ -16,14 +16,14 @@ pub struct Document {
     pub content: String,
     #[serde(flatten)]
     pub receipt: Receipt,
-    path: PathBuf,
+    pub(super) path: PathBuf,
 }
 pub struct Batch {
     key: String,
     last_revision: String,
 }
 
-fn conflict() -> super::Error {
+pub(super) fn conflict() -> super::Error {
     error("conflict", "The file has changed. Reload it before saving.")
 }
 impl Library {
@@ -46,7 +46,9 @@ impl Library {
     }
 
     pub fn read(&self, name: &str) -> Result<Document> {
-        let path = self.file(name)?;
+        Self::read_path(self.file(name)?)
+    }
+    pub(super) fn read_path(path: PathBuf) -> Result<Document> {
         let mut f = fs::File::open(&path)?;
         let mut content = String::new();
         std::io::Read::read_to_string(&mut f, &mut content)?;
@@ -63,6 +65,13 @@ impl Library {
         })
     }
     fn replace(&self, name: &str, doc: &Document, content: &str) -> Result<Receipt> {
+        Self::replace_checked(doc, content, || self.file(name))
+    }
+    pub(super) fn replace_checked(
+        doc: &Document,
+        content: &str,
+        resolve: impl FnOnce() -> Result<PathBuf>,
+    ) -> Result<Receipt> {
         let meta = doc.path.metadata()?;
         if meta.permissions().readonly() {
             return Err(error("io", "Read-only document"));
@@ -71,7 +80,7 @@ impl Library {
         tmp.write_all(content.as_bytes())?;
         tmp.as_file().set_permissions(meta.permissions())?;
         tmp.as_file().sync_all()?;
-        if self.file(name)? != doc.path
+        if resolve()? != doc.path
             || stamp(&doc.path.metadata()?) != doc.receipt.stamp
             || fs::read(&doc.path)? != doc.content.as_bytes()
         {

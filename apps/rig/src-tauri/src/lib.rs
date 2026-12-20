@@ -102,6 +102,17 @@ fn finish_quit(app: tauri::AppHandle, quit: bool) {
 pub fn run() {
     let builder = tauri::Builder::default()
         .manage(EditorReady::default())
+        .manage(skills::files::NativeDrop::default())
+        .on_window_event(|w, event| {
+            if let tauri::WindowEvent::DragDrop(event) = event {
+                w.state::<skills::files::NativeDrop>().record(event);
+            }
+        })
+        .on_webview_event(|w, event| {
+            if let tauri::WebviewEvent::DragDrop(event) = event {
+                w.state::<skills::files::NativeDrop>().record(event);
+            }
+        })
         .on_menu_event(|app, event| {
             if event.id() == CHECK_FOR_UPDATES_MENU_ID {
                 let _ = app.emit(OPEN_APP_UPDATE_EVENT, ());
@@ -141,6 +152,13 @@ pub fn run() {
             update::commands::fetch_update,
             update::commands::install_update,
             skills::commands::list_skills,
+            skills::files::list_skill_files,
+            skills::files::read_skill_file,
+            skills::files::save_skill_file,
+            skills::files::trash_skill_file,
+            skills::files::preview_skill_media,
+            skills::files::import_skill_files,
+            skills::files::rename_skill,
             skills::commands::create_skill,
             skills::commands::trash_skill,
             skills::commands::read_skill_document,

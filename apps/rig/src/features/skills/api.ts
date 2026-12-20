@@ -1,6 +1,17 @@
 import { invoke } from '@tauri-apps/api/core';
 
 export type Skill = { name: string; stamp: string };
+export type SkillFile = {
+  path: string;
+  kind: 'folder' | 'text' | 'image' | 'video';
+  size: number;
+  stamp: string;
+};
+export const filesKey = (name: string, dir: string) =>
+  ['files', name, dir] as const;
+export const basename = (path: string) => path.slice(path.lastIndexOf('/') + 1);
+export const parentPath = (path: string) =>
+  path.slice(0, Math.max(0, path.lastIndexOf('/')));
 export type Installed = Skill & { revision: string; path: string };
 export type Receipt = {
   stamp: string;
@@ -28,6 +39,30 @@ export const versionKey = (name: string, id: string) =>
   ['version', name, id] as const;
 
 export const api = {
+  files: (name: string, dir: string) =>
+    invoke<SkillFile[]>('list_skill_files', { name, dir }),
+  readFile: (name: string, path: string) =>
+    invoke<DocumentFile>('read_skill_file', { name, path }),
+  saveFile: (
+    name: string,
+    path: string,
+    content: string,
+    expectedRevision: string,
+  ) =>
+    invoke<Receipt>('save_skill_file', {
+      name,
+      path,
+      content,
+      expectedRevision,
+    }),
+  trashFile: (name: string, path: string, expectedStamp: string) =>
+    invoke<void>('trash_skill_file', { name, path, expectedStamp }),
+  media: (name: string, path: string) =>
+    invoke<string>('preview_skill_media', { name, path }),
+  importFiles: (name: string, dir: string, paths: string[]) =>
+    invoke<string[]>('import_skill_files', { name, dir, paths }),
+  rename: (name: string, newName: string, expectedRevision: string) =>
+    invoke<DocumentFile>('rename_skill', { name, newName, expectedRevision }),
   list: () => invoke<Skill[]>('list_skills'),
   create: (name: string, content: string) =>
     invoke<Installed>('create_skill', { name, content }),

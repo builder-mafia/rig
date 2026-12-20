@@ -277,3 +277,141 @@ fn measure_local_load() {
         start.elapsed()
     );
 }
+
+#[test]
+fn reference_files_are_scoped_and_saved_without_history() {
+    let (_home, lib) = fixture();
+    let root = lib.root.join("sample");
+    fs::create_dir(root.join("scripts")).unwrap();
+    fs::write(root.join("scripts/helper.ts"), "let n = 1;").unwrap();
+    fs::write(root.join(".env"), "secret").unwrap();
+    let entries = lib.entries("sample", "").unwrap();
+    assert_eq!(entries.len(), 1);
+    assert_eq!(entries[0].path, "scripts");
+    let path = "scripts/helper.ts";
+    let doc = lib.read_file("sample", path).unwrap();
+    let saved = lib
+        .save_file("sample", path, &doc.receipt.revision, "let n = 2;")
+        .unwrap();
+    assert!(!saved.history_changed);
+    assert!(!lib.history.exists());
+    assert_eq!(lib.read_file("sample", path).unwrap().content, "let n = 2;");
+    assert_eq!(
+        lib.save_file("sample", path, &doc.receipt.revision, "oops")
+            .unwrap_err()
+            .code,
+        "conflict"
+    );
+    for bad in [
+        "SKILL.md",
+        "skill.MD",
+        "/SKILL.md",
+        "../sample/SKILL.md",
+        "scripts/../SKILL.md",
+        "scripts//helper.ts",
+        ".env",
+        "scripts",
+    ] {
+        assert!(lib.read_file("sample", bad).is_err(), "{bad}");
+        assert!(lib
+            .trash_file("sample", bad, &saved.stamp, |_| panic!())
+            .is_err());
+    }
+    assert!(lib
+        .trash_file("sample", path, &doc.receipt.stamp, |_| panic!())
+        .is_err());
+    lib.trash_file("sample", path, &saved.stamp, |p| {
+        Ok(fs::rename(p, root.join("recycled"))?)
+    })
+    .unwrap();
+    assert!(!root.join(path).exists());
+    assert_eq!(lib.read("sample").unwrap().content, "original");
+}
+
+#[test]
+fn drops_use_confirmed_paths_and_never_overwrite_a_file() {
+    let (home, lib) = fixture();
+    let dir = lib.root.join("sample/assets");
+    fs::create_dir(&dir).unwrap();
+    let source = home.path().join("cover.png");
+    fs::write(&source, [0, 1, 2]).unwrap();
+    let files = vec![source.clone()];
+    let dropped = files::NativeDrop::default();
+    assert!(dropped.consume(&files).is_err());
+    dropped.record(&tauri::DragDropEvent::Drop {
+        paths: files.clone(),
+        position: Default::default(),
+    });
+    dropped.consume(&files).unwrap();
+    assert!(dropped.consume(&files).is_err());
+    lib.import_files("sample", "assets", &files).unwrap();
+    assert!(source.exists());
+    assert_eq!(fs::read(dir.join("cover.png")).unwrap(), [0, 1, 2]);
+    assert!(!lib.root.join("sample/cover.png").exists());
+    fs::write(&source, "changed").unwrap();
+    assert_eq!(
+        lib.import_files("sample", "assets", &files)
+            .unwrap_err()
+            .code,
+        "exists"
+    );
+    assert_eq!(fs::read(dir.join("cover.png")).unwrap(), [0, 1, 2]);
+    assert!(lib.read_file("sample", "assets/cover.png").is_err());
+    assert!(lib.import_files("sample", "../sample", &files).is_err());
+    let script = home.path().join("helper.py");
+    fs::write(&script, "print('ok')").unwrap();
+    lib.import_files("sample", "", &[script]).unwrap();
+    assert!(lib.root.join("sample/helper.py").exists());
+    assert!(lib
+        .import_files("sample", "", &[lib.file("sample").unwrap()])
+        .is_err());
+    assert!(!lib.history.exists());
+}
+
+#[cfg(unix)]
+#[test]
+fn references_cannot_follow_links_outside_the_skill() {
+    use std::os::unix::fs::symlink;
+    let (home, lib) = fixture();
+    let root = lib.root.join("sample");
+    let src = home.path().join("outside.txt");
+    fs::write(&src, "outside").unwrap();
+    symlink(home.path(), root.join("assets")).unwrap();
+    symlink(&src, root.join("helper.ts")).unwrap();
+    assert!(lib.entries("sample", "").unwrap().is_empty());
+    assert!(lib.read_file("sample", "helper.ts").is_err());
+    assert!(lib.read_file("sample", "assets/outside.txt").is_err());
+    assert!(lib.import_files("sample", "assets", &[src]).is_err());
+    assert!(lib
+        .import_files("sample", "", &[root.join("helper.ts")])
+        .is_err());
+}
+
+#[test]
+fn rename_moves_history_and_preserves_references_body_and_line_endings() {
+    let (_home, lib) = fixture();
+    let path = lib.file("sample").unwrap();
+    let content = "\u{feff}---\r\nname: sample\r\ndescription: demo\r\n---\r\nname: body\r\n";
+    let receipt = lib.save("sample", content, &hash("original"), "a").unwrap();
+    let media = path.with_file_name("clip.mp4");
+    fs::write(&media, [1, 2, 3]).unwrap();
+    put(&lib.root, "other", "unrelated");
+    assert_eq!(
+        lib.rename("sample", "other", &receipt.revision)
+            .unwrap_err()
+            .code,
+        "exists"
+    );
+    assert!(lib
+        .rename("sample", "../escape", &receipt.revision)
+        .is_err());
+    assert!(lib.rename("sample", "fresh", "stale").is_err());
+    assert_eq!(lib.read("sample").unwrap().content, content);
+    let renamed = lib.rename("sample", "fresh", &receipt.revision).unwrap();
+    assert_eq!(renamed.content, content.replacen("sample", "fresh", 1));
+    assert_eq!(lib.read("fresh").unwrap().content, renamed.content);
+    assert_eq!(lib.history("fresh").unwrap().list().unwrap().len(), 1);
+    assert_eq!(lib.entries("fresh", "").unwrap()[0].path, "clip.mp4");
+    assert!(!path.exists());
+    assert_eq!(lib.read("other").unwrap().content, "unrelated");
+}

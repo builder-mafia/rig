@@ -1,5 +1,5 @@
 import { history, historyKeymap, standardKeymap } from '@codemirror/commands';
-import { Compartment, EditorState } from '@codemirror/state';
+import { Compartment, EditorState, StateEffect } from '@codemirror/state';
 import {
   Decoration,
   EditorView,
@@ -66,7 +66,7 @@ export const SkillDocumentEditor = memo(function SkillDocumentEditor({
         ...standardKeymap,
       ]),
       EditorView.contentAttributes.of({
-        'aria-label': 'SKILL.md',
+        'aria-label': file?.file ?? 'SKILL.md',
         spellcheck: 'false',
         autocapitalize: 'off',
         autocorrect: 'off',
@@ -107,6 +107,17 @@ export const SkillDocumentEditor = memo(function SkillDocumentEditor({
         extensions: [extensions, mode.of(editing(busy))],
       });
     const view = new EditorView({ parent, state: state() });
+    if (file?.file) {
+      const path = file.file;
+      void import('../codeLanguage')
+        .then(({ codeLanguage }) => {
+          if (parent.contains(view.dom))
+            view.dispatch({
+              effects: StateEffect.appendConfig.of(codeLanguage(path)),
+            });
+        })
+        .catch(() => {}); // Plain text editing remains available if the optional chunk fails.
+    }
     if (!file) {
       const start =
         content === template ? content.indexOf('name: ') + 6 : content.length;

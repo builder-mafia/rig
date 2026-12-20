@@ -25,7 +25,11 @@ vi.mock('@/features/skills/components/SkillDiff', () => ({
   ),
 }));
 const invoke = vi.hoisted(() => vi.fn());
-vi.mock('@tauri-apps/api/core', () => ({ isTauri: () => false, invoke }));
+vi.mock('@tauri-apps/api/core', () => ({
+  isTauri: () => false,
+  invoke,
+  convertFileSrc: (s: string) => 'asset://localhost/' + s,
+}));
 const receipt = {
   historyError: false,
   historyChanged: false,
@@ -47,6 +51,7 @@ beforeEach(() => {
     addEventListener: vi.fn(),
     removeEventListener: vi.fn(),
   }));
+  vi.spyOn(api, 'files').mockResolvedValue([]);
   vi.spyOn(api, 'list').mockResolvedValue([{ name: 'one', stamp: '1' }]);
   vi.spyOn(api, 'read').mockImplementation(async name => ({
     ...receipt,
@@ -489,4 +494,142 @@ it('ignores a late preview failure when a different skill is already open', asyn
   await late.promise.catch(() => {});
   expect(screen.queryByRole('alert')).toBeNull();
   expect(screen.getByRole('heading', { name: secondSkill.slug })).toBeTruthy();
+});
+
+const script = {
+  path: 'scripts/render.ts',
+  kind: 'text',
+  size: 8,
+  stamp: 'v1',
+} as const;
+const photo = {
+  path: 'assets/cover.png',
+  kind: 'image',
+  size: 20832,
+  stamp: 'v1',
+} as const;
+const video = {
+  path: 'assets/intro.mp4',
+  kind: 'video',
+  size: 200000,
+  stamp: 'v2',
+} as const;
+function references() {
+  vi.mocked(api.files).mockImplementation(async (_, dir) =>
+    dir === 'assets'
+      ? [photo, video]
+      : dir === 'scripts'
+        ? [script]
+        : ['assets', 'scripts'].map(path => ({
+            path,
+            stamp: '1',
+            kind: 'folder' as const,
+            size: 0,
+          })),
+  );
+  vi.spyOn(api, 'readFile').mockResolvedValue({
+    ...receipt,
+    stamp: 'v1',
+    content: 'let n = 1;',
+  });
+  vi.spyOn(api, 'media').mockImplementation(async (_, path) => path);
+}
+it('lazily opens reference files and only saves code through the unversioned command', async () => {
+  references();
+  vi.spyOn(api, 'save');
+  vi.spyOn(api, 'saveFile').mockResolvedValue({
+    ...receipt,
+    stamp: 'v3',
+    revision: 'updated',
+  });
+  await open();
+  expect(api.files).toHaveBeenCalledTimes(1);
+  expect(api.readFile).not.toHaveBeenCalled();
+  await click('scripts');
+  await click('render.ts');
+  const { EditorView } = await import('@codemirror/view');
+  const node = await screen.findByRole('textbox', { name: script.path });
+  const view = EditorView.findFromDOM(node)!;
+  expect(view.state.doc.toString()).toBe('let n = 1;');
+  replaceText(view, 'let n = 42;');
+  fireEvent.blur(node);
+  await waitFor(() =>
+    expect(api.saveFile).toHaveBeenCalledWith(
+      'one',
+      script.path,
+      'let n = 42;',
+      '1',
+    ),
+  );
+  expect(api.save).not.toHaveBeenCalled();
+  expect(screen.queryByRole('button', { name: '변경 기록' })).toBeNull();
+  await click('SKILL.md');
+  await findEditor('# one');
+  await click('render.ts');
+  await screen.findByRole('textbox', { name: script.path });
+  expect(api.readFile).toHaveBeenCalledTimes(1);
+  expect(api.history).not.toHaveBeenCalled();
+  expect(api.files).toHaveBeenCalledTimes(2);
+});
+
+it('previews media, asks before trashing just the selected file, then returns to the document', async () => {
+  references();
+  vi.spyOn(api, 'trashFile').mockResolvedValue();
+  await open();
+  await click('assets');
+  await click('cover.png');
+  expect(
+    (await screen.findByAltText('cover.png')).getAttribute('src'),
+  ).toContain('assets/cover.png');
+  await click('intro.mp4');
+  expect((await screen.findByLabelText('intro.mp4')).tagName).toBe('VIDEO');
+  await click('파일 삭제');
+  await click('취소');
+  expect(api.trashFile).not.toHaveBeenCalled();
+  await click('파일 삭제');
+  await click('삭제');
+  await findEditor('# one');
+  expect(api.trashFile).toHaveBeenCalledWith('one', video.path, video.stamp);
+  expect(screen.queryByRole('button', { name: 'intro.mp4' })).toBeNull();
+  expect(api.readFile).not.toHaveBeenCalled();
+  expect(api.history).not.toHaveBeenCalled();
+});
+
+it('renames from More, flushes the latest content and selects the renamed skill', async () => {
+  const updated = '---\nname: renamed\n---\n\nbody';
+  vi.spyOn(api, 'rename').mockResolvedValue({ ...receipt, content: updated });
+  vi.spyOn(api, 'save').mockResolvedValue({ ...receipt, revision: 'changed' });
+  await open();
+  replaceText(editorView(), 'body');
+  fireEvent.keyDown(await screen.findByRole('button', { name: '더보기' }), {
+    key: 'Enter',
+  });
+  fireEvent.click(
+    await screen.findByRole('menuitem', { name: /스킬 이름 변경/ }),
+  );
+  const input = await screen.findByRole('textbox', { name: '새 스킬 이름' });
+  fireEvent.change(input, { target: { value: '../escape' } });
+  expect(
+    ((await screen.findByRole('button', { name: '변경' })) as HTMLButtonElement)
+      .disabled,
+  ).toBe(true);
+  fireEvent.change(input, { target: { value: 'renamed' } });
+  await click('변경');
+  await screen.findByRole('button', { name: 'renamed' });
+  await findEditor(updated);
+  expect(api.rename).toHaveBeenCalledWith('one', 'renamed', 'changed');
+  expect(api.read).toHaveBeenCalledTimes(1);
+});
+
+it('closes history with its own close control, including in comparison', async () => {
+  await open();
+  await click('변경 기록');
+  await click('변경 기록 닫기');
+  expect(document.querySelector('.history')).toBeNull();
+  await click('변경 기록');
+  await waitFor(() => expect(document.querySelector('.version')).toBeTruthy());
+  fireEvent.click(document.querySelector('.version')!);
+  await click('변경 기록 닫기');
+  await findEditor('# one');
+  expect(document.querySelector('.history')).toBeNull();
 });

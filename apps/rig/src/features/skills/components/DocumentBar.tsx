@@ -7,7 +7,7 @@ import type { DocumentSession } from '../skillDocumentSession';
 import { useStatus } from '../useSkillDocument';
 import { Icon, KeyButton, notify } from './Controls';
 
-function SaveStatus({
+export function SaveStatus({
   session,
   stamp,
 }: {
@@ -74,11 +74,13 @@ function Actions({
   preview,
   onPreview,
   onDelete,
+  onRename,
 }: {
   session: DocumentSession;
   preview: boolean;
   onPreview: () => void;
   onDelete: () => void;
+  onRename: () => void;
 }) {
   const t = useText();
   const [apps, setApps] = useState(false);
@@ -204,6 +206,10 @@ function Actions({
               </Menu.Portal>
             </Menu.Sub>
             <Menu.Separator />
+            <Menu.Item onSelect={onRename}>
+              <Icon name='edit' size={16} />
+              {t('스킬 이름 변경…', 'Rename skill…')}
+            </Menu.Item>
             <Menu.Item className='danger delete-skill' onSelect={onDelete}>
               {t('스킬 삭제…', 'Delete skill…')}
             </Menu.Item>
@@ -222,6 +228,7 @@ export function DocumentBar({
   onPreview,
   onHistory,
   onDelete,
+  onRename,
 }: {
   session: DocumentSession;
   stamp: string;
@@ -231,6 +238,7 @@ export function DocumentBar({
   onPreview: () => void;
   onHistory: () => void;
   onDelete: () => void;
+  onRename: () => void;
 }) {
   const t = useText();
   return (
@@ -251,6 +259,7 @@ export function DocumentBar({
             preview={preview}
             onPreview={onPreview}
             onDelete={onDelete}
+            onRename={onRename}
           />
         )}
         <KeyButton

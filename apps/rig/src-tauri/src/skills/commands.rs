@@ -36,17 +36,21 @@ pub async fn trash_skill(
 }
 
 #[cfg(target_os = "macos")]
-fn move_to_trash(dir: &std::path::Path) -> Result<()> {
+pub(super) fn move_to_trash(dir: &std::path::Path) -> Result<()> {
     use objc2_foundation::{NSFileManager, NSURL};
-    let url = NSURL::from_directory_path(dir)
-        .ok_or_else(|| super::error("invalidPath", "Invalid skill folder"))?;
+    let url = if dir.is_dir() {
+        NSURL::from_directory_path(dir)
+    } else {
+        NSURL::from_file_path(dir)
+    }
+    .ok_or_else(|| super::error("invalidPath", "Invalid skill folder"))?;
     NSFileManager::defaultManager()
         .trashItemAtURL_resultingItemURL_error(&url, None)
         .map_err(|cause| super::error("io", cause))
 }
 
 #[cfg(not(target_os = "macos"))]
-fn move_to_trash(_dir: &std::path::Path) -> Result<()> {
+pub(super) fn move_to_trash(_dir: &std::path::Path) -> Result<()> {
     Err(super::error("unavailable", "System Trash unavailable"))
 }
 

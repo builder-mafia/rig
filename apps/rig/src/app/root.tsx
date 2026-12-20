@@ -1,38 +1,43 @@
 'use client';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { invoke, isTauri } from '@tauri-apps/api/core';
-import { DocumentLifecycle } from './DocumentLifecycle';
 import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
 import {
   api,
   libraryKey,
   type Skill,
+  type SkillFile,
   type Version,
 } from '@/features/skills/api';
+import { Icon, Message } from '@/features/skills/components/Controls';
+import { DeleteSkill } from '@/features/skills/components/DeleteSkill';
+import { DocumentBar } from '@/features/skills/components/DocumentBar';
+import { DropOverlay } from '@/features/skills/components/FileTree';
+import { NewSkill } from '@/features/skills/components/NewSkill';
+import { ReferenceView } from '@/features/skills/components/ReferenceView';
+import { RenameSkill } from '@/features/skills/components/RenameSkill';
+import { SkillDocumentEditor } from '@/features/skills/components/SkillDocumentEditor';
 import {
-  Documents,
+  type Action,
+  Comparison,
+  ConfirmVersion,
+  SkillHistoryPanel,
+} from '@/features/skills/components/SkillHistoryPanel';
+import { SkillList } from '@/features/skills/components/SkillList';
+import Store from '@/features/skills/components/Store';
+import {
   type DocumentSession,
+  Documents,
 } from '@/features/skills/skillDocumentSession';
+import { type DropTarget, useFileDrop } from '@/features/skills/useFileDrop';
 import {
   useSkillDocument,
   useStatus,
 } from '@/features/skills/useSkillDocument';
-import { Icon, Message } from '@/features/skills/components/Controls';
-import { DeleteSkill } from '@/features/skills/components/DeleteSkill';
-import { NewSkill } from '@/features/skills/components/NewSkill';
-import { Settings } from './Settings';
-import { DocumentBar } from '@/features/skills/components/DocumentBar';
-import { SkillDocumentEditor } from '@/features/skills/components/SkillDocumentEditor';
-import {
-  Comparison,
-  ConfirmVersion,
-  SkillHistoryPanel,
-  type Action,
-} from '@/features/skills/components/SkillHistoryPanel';
-import { SkillList } from '@/features/skills/components/SkillList';
-import Store from '@/features/skills/components/Store';
 import { Update, useUpdate } from '@/features/update/Update';
 import { useText } from '@/lib/translations';
+import { DocumentLifecycle } from './DocumentLifecycle';
+import { Settings } from './Settings';
 
 const Markdown = lazy(
   () => import('@/features/skills/components/SkillMarkdown'),
@@ -40,6 +45,7 @@ const Markdown = lazy(
 type View =
   | { kind: 'store' }
   | { kind: 'new' }
+  | { kind: 'file'; name: string; entry: SkillFile }
   | { kind: 'edit'; preview: boolean; history: boolean }
   | { kind: 'compare'; name: string; version: Version };
 const edit = { kind: 'edit', preview: false, history: false } satisfies View;
@@ -56,10 +62,14 @@ function Workspace({
   view,
   navigate,
   onDeleted,
+  selectSkill,
+  drop,
 }: {
+  selectSkill: (name: string) => void;
+  drop?: DropTarget;
   skill: Skill;
   documents: Documents;
-  view: Exclude<View, { kind: 'store' | 'new' }>;
+  view: Exclude<View, { kind: 'store' | 'new' | 'file' }>;
   navigate: (v: View) => void;
   onDeleted: () => void;
 }) {
@@ -67,6 +77,7 @@ function Workspace({
   const [session] = useState(() => documents.get(skill.name));
   const ready = useSkillDocument(session, skill.stamp);
   const [action, confirm] = useState<Action>();
+  const [renaming, setRenaming] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const comparing = view.kind === 'compare';
   const history = comparing || view.history;
@@ -83,6 +94,7 @@ function Workspace({
       <main>
         <DocumentBar
           onDelete={() => setDeleting(true)}
+          onRename={() => setRenaming(true)}
           session={session}
           stamp={skill.stamp}
           preview={preview}
@@ -110,9 +122,19 @@ function Workspace({
         ) : (
           <SkillDocumentEditor session={session} />
         )}
+        <DropOverlay name={skill.name} drop={drop} />
       </main>
+      {renaming && (
+        <RenameSkill
+          session={session}
+          documents={documents}
+          close={() => setRenaming(false)}
+          select={selectSkill}
+        />
+      )}
       {history && (
         <SkillHistoryPanel
+          onClose={() => navigate({ kind: 'edit', history: false, preview })}
           session={session}
           selected={comparing ? view.version : undefined}
           select={select}
@@ -190,6 +212,23 @@ export function Rig() {
   }, [client]);
   const skills = query.data ?? empty;
   const selected = skills.find(s => s.name === selection) ?? skills[0];
+  const file =
+    view.kind === 'file' && view.name === selected?.name
+      ? view.entry
+      : undefined;
+  const openFile = useCallback(
+    (entry?: SkillFile) => {
+      if (entry && selected)
+        navigate({ kind: 'file', name: selected.name, entry });
+      else navigate(edit);
+    },
+    [selected],
+  );
+  const drop = useFileDrop(
+    view.kind === 'edit' || file ? selected?.name : undefined,
+    file,
+    openFile,
+  );
   const compare = view.kind === 'compare' && selected?.name === view.name;
   const compact = collapsed || compare;
   useEffect(() => {
@@ -262,6 +301,9 @@ export function Rig() {
             {!collapsed && sidebarButton}
           </div>
           <SkillList
+            openFile={openFile}
+            file={file}
+            drop={drop}
             skills={skills}
             selected={store || view.kind === 'new' ? undefined : selected?.name}
             onAdd={add}
@@ -305,12 +347,28 @@ export function Rig() {
             close={() => navigate(edit)}
           />
         </main>
+      ) : selected && file ? (
+        <ReferenceView
+          key={selected.name + '/' + file.path}
+          name={selected.name}
+          file={file}
+          documents={documents}
+          onDeleted={() => navigate(edit)}
+        >
+          <DropOverlay name={selected.name} drop={drop} />
+        </ReferenceView>
       ) : selected ? (
         <Workspace
+          selectSkill={select}
+          drop={drop}
           key={selected.name}
           skill={selected}
           documents={documents}
-          view={view.kind === 'compare' && !compare ? edit : view}
+          view={
+            view.kind === 'file' || (view.kind === 'compare' && !compare)
+              ? edit
+              : view
+          }
           navigate={navigate}
           onDeleted={() => {
             const index = skills.indexOf(selected);

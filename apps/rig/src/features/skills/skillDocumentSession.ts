@@ -3,10 +3,13 @@ import {
   api,
   codeOf,
   type DocumentFile,
+  filesKey,
   type Installed,
   libraryKey,
+  parentPath,
   type Receipt,
   type Skill,
+  type SkillFile,
   versionsKey,
 } from './api';
 import { NewSkillDraft } from './newSkillDraft';
@@ -44,6 +47,7 @@ export class DocumentSession {
     readonly name: string,
     private client: QueryClient,
     private trim: () => void,
+    readonly file?: string,
   ) {}
 
   subscribe = (fn: () => void) => {
@@ -60,6 +64,9 @@ export class DocumentSession {
   getText = () => this.draft;
   isReady = () => !!this.base;
   isBusy = () => this.status === 'restoring' || this.status === 'loading';
+  get stamp() {
+    return this.base?.stamp;
+  }
   get path() {
     return this.base?.path;
   }
@@ -112,8 +119,9 @@ export class DocumentSession {
     }
     this.cancelTimer();
     this.publish('loading');
-    this.loading = api
-      .read(this.name)
+    this.loading = (
+      this.file ? api.readFile(this.name, this.file) : api.read(this.name)
+    )
       .then(doc => {
         this.listedStamp = stamp;
         this.batch = undefined;
@@ -176,11 +184,24 @@ export class DocumentSession {
   }
   private save(content: string, revision: string, batch: string) {
     this.publish('saving');
-    return api
-      .save(this.name, content, revision, batch)
+    return (
+      this.file
+        ? api.saveFile(this.name, this.file, content, revision)
+        : api.save(this.name, content, revision, batch)
+    )
       .then(receipt => {
         this.base = { ...this.base!, ...receipt, content };
-        this.invalidate(receipt);
+        if (this.file) {
+          this.client.setQueryData<SkillFile[]>(
+            filesKey(this.name, parentPath(this.file)),
+            old =>
+              old?.map(entry =>
+                entry.path === this.file
+                  ? { ...entry, stamp: receipt.stamp }
+                  : entry,
+              ),
+          );
+        } else this.invalidate(receipt);
         this.publish(
           this.draft !== content
             ? 'dirty'
@@ -223,6 +244,23 @@ export class DocumentSession {
     void this.flush();
     this.batch = undefined;
   }
+  async rename(newName: string) {
+    if (
+      this.file ||
+      !this.base ||
+      this.isBusy() ||
+      !(await this.flush()) ||
+      this.pending ||
+      this.status === 'conflict'
+    )
+      throw Error('Unresolved changes');
+    try {
+      return await api.rename(this.name, newName, this.base.revision);
+    } catch (e) {
+      if (codeOf(e) === 'conflict') this.publish('conflict');
+      throw e;
+    }
+  }
   async trash() {
     if (
       this.isBusy() ||
@@ -240,7 +278,7 @@ export class DocumentSession {
     }
   }
   async restore(id: string) {
-    if (!this.base || !(await this.flush()) || this.pending)
+    if (this.file || !this.base || !(await this.flush()) || this.pending)
       throw new Error('Busy');
     this.publish('restoring');
     try {
@@ -262,12 +300,13 @@ export class Documents {
   readonly newSkill = new NewSkillDraft();
   private sessions = new Map<string, DocumentSession>();
   constructor(private client: QueryClient) {}
-  get(name: string) {
+  get(name: string, file?: string) {
+    const key = file ? name + '/' + file : name;
     const session =
-      this.sessions.get(name) ??
-      new DocumentSession(name, this.client, this.trim);
-    this.sessions.delete(name);
-    this.sessions.set(name, session);
+      this.sessions.get(key) ??
+      new DocumentSession(name, this.client, this.trim, file);
+    this.sessions.delete(key);
+    this.sessions.set(key, session);
     return session;
   }
   seed(file: Installed, content: string) {
@@ -284,15 +323,61 @@ export class Documents {
       ),
     );
   }
+  private async flushSkill(name: string) {
+    for (const s of this.sessions.values()) {
+      if (s.name === name && (!(await s.flush()) || s.pending))
+        throw Error('Unresolved changes');
+    }
+  }
+  async trashFile(name: string, entry: SkillFile) {
+    const key = name + '/' + entry.path;
+    const session = this.sessions.get(key);
+    if (
+      session &&
+      (!(await session.flush()) ||
+        session.pending ||
+        session.getStatus() === 'conflict')
+    )
+      throw Error('Unresolved changes');
+    await api.trashFile(name, entry.path, session?.stamp ?? entry.stamp);
+    this.sessions.delete(key);
+    const queryKey = filesKey(name, parentPath(entry.path));
+    await this.client.cancelQueries({ queryKey });
+    this.client.setQueryData<SkillFile[]>(queryKey, items =>
+      items?.filter(f => f.path !== entry.path),
+    );
+  }
+  async rename(session: DocumentSession, newName: string) {
+    await this.flushSkill(session.name);
+    const file = await session.rename(newName);
+    await this.forget(session.name, { name: newName, stamp: file.stamp });
+    this.seed({ ...file, name: newName }, file.content);
+  }
   async trash(session: DocumentSession) {
+    await this.flushSkill(session.name);
     await session.trash();
-    const { name } = session;
+    await this.forget(session.name);
+  }
+  private async forget(name: string, replacement?: Skill) {
     await this.client.cancelQueries({ queryKey: libraryKey });
-    this.sessions.delete(name);
+    for (const [key, s] of this.sessions)
+      if (s.name === name) this.sessions.delete(key);
+    this.client.removeQueries({ queryKey: ['files', name] });
+    this.client.removeQueries({ queryKey: ['media', name] });
     this.client.removeQueries({ queryKey: versionsKey(name) });
     this.client.removeQueries({ queryKey: ['version', name] });
-    this.client.setQueryData<Skill[]>(libraryKey, old =>
-      old?.filter(s => s.name !== name),
+    this.client.setQueryData<Skill[]>(
+      libraryKey,
+      old =>
+        old &&
+        (replacement
+          ? [
+              ...old.filter(
+                s => s.name !== name && s.name !== replacement.name,
+              ),
+              replacement,
+            ].sort((a, b) => a.name.localeCompare(b.name))
+          : old.filter(s => s.name !== name)),
     );
   }
   private trim = () => {
@@ -316,7 +401,10 @@ export class Documents {
   drafts() {
     const drafts = Array.from(this.sessions.values())
       .filter(s => s.pending)
-      .map(s => ({ name: s.name, content: s.getText() }));
+      .map(s => ({
+        name: s.file ? s.name + '/' + s.file : s.name,
+        content: s.getText(),
+      }));
     if (this.newSkill.pending)
       drafts.push({ name: 'SKILL.md', content: this.newSkill.getText() });
     return drafts;
