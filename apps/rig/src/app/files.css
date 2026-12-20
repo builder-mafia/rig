@@ -6,18 +6,28 @@
 .file-tree {
   display: flex;
   flex-direction: column;
-  padding-bottom: 8px;
+}
+.skill-tree > .file-tree {
+  margin-bottom: 8px;
+  padding: 8px;
+  border-radius: 8px;
+  background: var(--screen);
+  box-shadow:
+    inset 0 0 0 1px #05090fe0,
+    inset 0 3px 6px #0305098c,
+    0 1px 0 #68829c7a;
 }
 .file-tree .file-tree {
-  padding: 0 0 0 20px;
+  padding-left: 20px;
   position: relative;
 }
 .file-tree .file-tree::before {
   content: "";
   position: absolute;
-  left: 27px;
+  left: 10px;
   top: 0;
   bottom: 0;
+  pointer-events: none;
   background: #344352;
   width: 1px;
 }
