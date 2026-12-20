@@ -93,6 +93,11 @@ body:has(.rig-home) {
   gap: 7px;
   min-height: 44px;
 }
+.rig-home .masthead a[aria-current] {
+  color: var(--brass);
+  font-weight: 650;
+  box-shadow: inset 0 -2px;
+}
 .masthead .source svg:last-child {
   margin-left: -4px;
   color: #85909e;
@@ -721,15 +726,17 @@ body:has(.rig-home) {
     width: 29px;
   }
   .masthead nav {
-    gap: 17px;
+    gap: 16px;
     font-size: 13px;
+    white-space: nowrap;
   }
   .masthead .source span,
   .masthead .source svg:last-child {
     display: none;
   }
-  .locale:before {
-    margin-right: 8px;
+  .locale:before,
+  .locale svg:first-child {
+    display: none;
   }
 
   .hero {
@@ -908,7 +915,10 @@ body:has(.rig-home) {
     margin: 0 -14px;
   }
   .masthead nav {
-    gap: 14px;
+    gap: 12px;
+  }
+  .masthead nav .source {
+    display: none;
   }
   .pitch p {
     font-size: 15px;

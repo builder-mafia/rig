@@ -9,6 +9,11 @@ export default {
       toc: false,
     },
   },
+  'patch-notes': {
+    title: 'Patch notes',
+    type: 'page',
+    display: 'hidden',
+  },
   docs: {
     title: 'Docs',
     type: 'page',

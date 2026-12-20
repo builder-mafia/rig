@@ -59,12 +59,10 @@ const createFooter = (locale: Locale) => {
             {t('Docs')}
           </a>
           <a
-            href='https://github.com/builder-mafia/rig/releases'
-            target='_blank'
-            rel='noopener noreferrer'
+            href='/patch-notes'
             className='transition-colors hover:text-black dark:hover:text-white'
           >
-            {t('Releases')}
+            {t('Patch notes')}
           </a>
           <a
             href='https://github.com/builder-mafia/rig'

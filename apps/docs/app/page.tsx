@@ -1,22 +1,11 @@
 import type { Metadata } from 'next';
-import { FaGithub } from 'react-icons/fa6';
-import {
-  FiArrowUpRight,
-  FiEdit3,
-  FiGitPullRequest,
-  FiPackage,
-  FiShare2,
-} from 'react-icons/fi';
+import { FiEdit3, FiGitPullRequest, FiPackage, FiShare2 } from 'react-icons/fi';
 import { home } from './home/copy';
 import { Install } from './home/Install';
-import { LocaleSwitch } from './home/LocaleSwitch';
 import { Scene } from './home/Scene';
+import { SiteFooter, SiteHeader } from './home/SiteChrome';
 import { getRequestLocale } from './locale-server';
-import 'pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css';
-import '@fontsource/ibm-plex-mono/latin-500.css';
-import './home/home.css';
 
-const repository = 'https://github.com/builder-mafia/rig';
 const symbols = [FiPackage, FiEdit3, FiGitPullRequest, FiShare2];
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -29,32 +18,13 @@ export async function generateMetadata(): Promise<Metadata> {
   };
 }
 
-function Wordmark() {
-  return (
-    <a href='/' className='brand' aria-label='Rig'>
-      Rig
-    </a>
-  );
-}
-
 export default async function Home() {
   const locale = await getRequestLocale();
   const ko = locale === 'ko';
   const data = home[locale];
   return (
     <div className='rig-home'>
-      <header className='masthead'>
-        <Wordmark />
-        <nav aria-label={ko ? '주요 메뉴' : 'Main navigation'}>
-          <a href='/docs'>{ko ? '가이드' : 'Docs'}</a>
-          <a href={repository} className='source' aria-label='GitHub'>
-            <FaGithub aria-hidden size={18} />
-            <span>GitHub</span>
-            <FiArrowUpRight size={14} aria-hidden />
-          </a>
-          <LocaleSwitch />
-        </nav>
-      </header>
+      <SiteHeader locale={locale} />
       <main>
         <div className='hero'>
           <Scene locale={locale} />
@@ -109,17 +79,7 @@ export default async function Home() {
           ))}
         </section>
       </main>
-      <footer>
-        <div>
-          <a href='/docs'>{ko ? '가이드' : 'Docs'}</a>
-          <a href={`${repository}/releases`}>
-            {ko ? '릴리스 노트' : 'Releases'}
-          </a>
-          <a href={repository}>GitHub</a>
-          <a href='https://x.com/byeonggakyu'>X</a>
-        </div>
-        <span>© {new Date().getFullYear()} Rig</span>
-      </footer>
+      <SiteFooter locale={locale} />
     </div>
   );
 }

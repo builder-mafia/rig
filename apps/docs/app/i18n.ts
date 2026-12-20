@@ -33,7 +33,7 @@ const korean: Record<string, string> = {
   Home: '홈',
   Docs: '문서',
   Download: '다운로드',
-  Releases: '릴리스',
+  'Patch notes': '패치 노트',
   Introduction: '소개',
   Guides: '가이드',
   'Skill Roots': '스킬 폴더',

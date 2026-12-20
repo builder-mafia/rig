@@ -46,6 +46,9 @@ returns an archive instead of GitHub asset metadata.
 It can also be started manually from the Actions tab to rebuild the version on
 the selected branch.
 
+After a stable release goes live, prepend its tag, publication date in Korea,
+and Korean and English highlights to `apps/docs/app/patch-notes/releases.ts`.
+
 ## Legacy updater compatibility
 
 `apps/rig/latest.json` is an immutable bootstrap manifest for Rig `26.6.231`,
