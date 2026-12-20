@@ -13,6 +13,41 @@ type Release = {
 // Newest first. Use the GitHub publication day in Korea, not the tag date.
 const releases: Release[] = [
   {
+    version: 'v26.1220.1',
+    date: '2026-12-20',
+    title: {
+      ko: '스킬 만들기와 관리',
+      en: 'Create and manage skills',
+    },
+    changes: [
+      {
+        kind: 'new',
+        ko: '스킬 목록 옆의 + 버튼으로 새 스킬을 만들 수 있어요. 쓰지 않는 스킬은 더보기 메뉴에서 휴지통으로 옮겨요.',
+        en: 'Use the + button next to Skills to create a skill. Move unused skills to the Trash from the More menu.',
+      },
+      {
+        kind: 'new',
+        ko: '설정에서 앱 언어를 한국어나 영어로 바꿀 수 있어요. 편집 중에 ⌘B를 누르면 사이드바를 열고 닫을 수 있어요.',
+        en: 'Switch between Korean and English in Settings. Press ⌘B while editing to show or hide the sidebar.',
+      },
+      {
+        kind: 'improved',
+        ko: '‘스킬 둘러보기’에서 디자인, 글쓰기 등 14개 분야별로 스킬을 찾을 수 있어요. 목록을 불러오지 못하면 바로 다시 시도할 수 있어요.',
+        en: 'Browse 14 categories in Explore skills, including design and writing. If the list fails to load, you can retry in place.',
+      },
+      {
+        kind: 'improved',
+        ko: '사이드바를 닫아도 창 버튼과 파일 이름이 나란히 보이도록 정렬했어요.',
+        en: 'Aligned the window controls and file name when the sidebar is closed.',
+      },
+      {
+        kind: 'fixed',
+        ko: '스크롤할 때 줄 번호와 강조 표시가 글보다 늦게 움직이던 문제를 고쳤어요. 글을 입력할 때 커서가 어긋나던 문제도 해결했어요.',
+        en: 'Line numbers and highlights now scroll with the text, and the cursor lines up with what you type.',
+      },
+    ],
+  },
+  {
     version: 'v26.1218.1',
     date: '2026-12-19',
     title: {
