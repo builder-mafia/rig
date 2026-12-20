@@ -8,16 +8,12 @@ body:has(.rig-home) {
   --muted: #a3aebc;
   --edge: #28303b;
   --brass: #f0bf6e;
-  --mono: "IBM Plex Mono", monospace;
+  --mono: "Space Mono", "Nanum Gothic Coding", monospace;
   --content: 760px;
   --nav-height: clamp(58px, 8svh, 80px);
   background: #0a0e13;
   color: var(--ink);
-  font:
-    450 16px / 1.5 "Pretendard Variable",
-    -apple-system,
-    BlinkMacSystemFont,
-    sans-serif;
+  font: 400 16px / 1.5 var(--mono);
   min-height: 100svh;
   padding: 0 24px;
   overflow: clip;
@@ -70,7 +66,7 @@ body:has(.rig-home) {
 }
 .brand {
   gap: 9px;
-  font-weight: 760;
+  font-weight: 700;
   letter-spacing: -1.3px;
   font-size: 30px;
   line-height: 1;
@@ -87,11 +83,16 @@ body:has(.rig-home) {
   gap: 29px;
   font-size: 14px;
   color: #bcc5d0;
-  font-weight: 550;
+  font-weight: 400;
 }
 .masthead nav a {
   gap: 7px;
   min-height: 44px;
+}
+.rig-home .masthead a[aria-current] {
+  color: var(--brass);
+  font-weight: 700;
+  box-shadow: inset 0 -2px;
 }
 .masthead .source svg:last-child {
   margin-left: -4px;
@@ -281,7 +282,7 @@ body:has(.rig-home) {
   align-items: center;
   gap: 8px;
   font-size: 15px;
-  font-weight: 640;
+  font-weight: 700;
   line-height: 23px;
   letter-spacing: -0.015em;
 }
@@ -291,7 +292,7 @@ body:has(.rig-home) {
   align-items: center;
   gap: 4px;
   color: #9eafbf;
-  font-weight: 500;
+  font-weight: 400;
   font-size: 12px;
 }
 .sender :where(span) svg {
@@ -440,35 +441,40 @@ body:has(.rig-home) {
   position: relative;
 }
 .pitch h1 {
-  font-size: clamp(48px, min(6.8vw, 10.5svh), 100px);
-  font-weight: 660;
-  line-height: 1.07;
-  letter-spacing: -0.061em;
+  font-size: clamp(36px, min(4.8vw, 8.5svh), 64px);
+  font-weight: 700;
+  line-height: 1.2;
+  letter-spacing: -0.016em;
   text-wrap: balance;
   color: #f1f4f7;
 }
-.pitch h1 span {
+.pitch h1 > span {
+  display: inline-block;
+}
+.pitch h1 span span {
   color: var(--brass);
 }
 .rig-home:lang(ko) .pitch h1 {
-  font-size: clamp(44px, min(6.1vw, 10svh), 88px);
-  font-weight: 720;
-  letter-spacing: -0.06em;
+  letter-spacing: -0.04em;
 }
 .pitch p {
   margin: 32px auto 0;
-  font-size: clamp(17px, 1.5vw, 21px);
-  line-height: 1.58;
-  letter-spacing: -0.012em;
+  font-size: clamp(16px, 1.4vw, 18px);
+  line-height: 1.65;
   color: var(--muted);
-  font-weight: 430;
 }
 .rig-home:lang(ko) .pitch p {
-  letter-spacing: -0.025em;
+  letter-spacing: -0.02em;
 }
-.pitch p span {
+.pitch p span,
+.pitch strong {
   display: block;
   text-wrap: balance;
+}
+.pitch strong {
+  margin-top: 8px;
+  color: var(--ink);
+  font-weight: 700;
 }
 .install,
 .offerings,
@@ -502,14 +508,13 @@ body:has(.rig-home) {
 }
 .install strong,
 .facts dt {
-  font-weight: 600;
+  font-weight: 700;
   letter-spacing: -0.01em;
   font-size: 17px;
 }
 .install > span,
 .facts dd {
   font-size: 15px;
-  font-weight: 450;
   color: var(--muted);
 }
 
@@ -564,7 +569,7 @@ body:has(.rig-home) {
   height: 40px;
   padding-inline: 16px;
   font-size: 14px;
-  font-weight: 650;
+  font-weight: 700;
   white-space: nowrap;
 }
 .faq summary {
@@ -593,9 +598,6 @@ body:has(.rig-home) {
 .facts dd {
   margin: 3px 0 0;
 }
-.facts > div:nth-child(3) dd {
-  font: 500 14px / 1.6 var(--mono);
-}
 .features {
   grid-template-columns: 1fr 1fr;
 }
@@ -609,8 +611,11 @@ body:has(.rig-home) {
 }
 .features h2 {
   font-size: 19px;
-  font-weight: 620;
+  font-weight: 700;
   letter-spacing: -0.02em;
+}
+.features p {
+  text-wrap: balance;
 }
 .features p,
 .faq p {
@@ -627,7 +632,7 @@ body:has(.rig-home) {
   padding: 17px 24px;
   color: var(--muted);
   font-size: 15px;
-  font-weight: 540;
+  font-weight: 700;
 }
 .faq details {
   border-top: 1px solid var(--edge);
@@ -635,7 +640,7 @@ body:has(.rig-home) {
 .faq summary {
   padding: 19px 24px;
   font-size: 16px;
-  font-weight: 560;
+  font-weight: 700;
   letter-spacing: -0.006em;
 }
 .faq summary span {
@@ -685,7 +690,6 @@ body:has(.rig-home) {
   justify-content: space-between;
 }
 .rig-home footer span {
-  font-family: var(--mono);
   font-size: 12px;
 }
 
@@ -721,22 +725,24 @@ body:has(.rig-home) {
     width: 29px;
   }
   .masthead nav {
-    gap: 17px;
+    gap: 16px;
     font-size: 13px;
+    white-space: nowrap;
   }
   .masthead .source span,
   .masthead .source svg:last-child {
     display: none;
   }
-  .locale:before {
-    margin-right: 8px;
+  .locale:before,
+  .locale svg:first-child {
+    display: none;
   }
 
   .hero {
     padding-bottom: 4svh;
   }
   .scene {
-    height: clamp(316px, 47svh, 410px);
+    height: clamp(300px, 44svh, 410px);
     margin: 0 -20px;
   }
   .theatre {
@@ -813,10 +819,7 @@ body:has(.rig-home) {
   }
 
   .rig-home .pitch h1 {
-    font-size: clamp(35px, 9.6vw, 58px);
-  }
-  .rig-home:lang(ko) .pitch h1 {
-    font-size: clamp(28px, 8.2vw, 50px);
+    font-size: clamp(26px, 8.4vw, 48px);
   }
   .pitch p {
     margin-top: 24px;
@@ -824,12 +827,6 @@ body:has(.rig-home) {
     font-size: 16px;
     line-height: 1.48;
     text-wrap: balance;
-  }
-  .pitch p span {
-    display: inline;
-  }
-  .pitch p span + span:before {
-    content: " ";
   }
 
   .facts {
@@ -908,14 +905,18 @@ body:has(.rig-home) {
     margin: 0 -14px;
   }
   .masthead nav {
-    gap: 14px;
+    gap: 8px;
+    font-size: 12px;
   }
   .pitch p {
     font-size: 15px;
   }
   .install {
     padding: 8px 12px;
-    gap: 10px;
+    gap: 8px;
+  }
+  .install strong {
+    font-size: 14px;
   }
   .install > span {
     font-size: 13px;
@@ -938,7 +939,7 @@ body:has(.rig-home) {
 }
 @media (max-width: 760px) and (max-height: 740px) {
   .scene {
-    height: clamp(280px, 48svh, 350px);
+    height: clamp(216px, 39svh, 312px);
   }
   .hero {
     padding-bottom: 8px;
